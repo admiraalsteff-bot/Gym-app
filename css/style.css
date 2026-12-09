@@ -183,3 +183,17 @@ a { color: var(--accent); }
 button.cell:active { transform: none; outline: 2px solid var(--text); }
 .heat-legend { display: flex; align-items: center; justify-content: flex-end; gap: 3px; font-size: .7rem; color: var(--text-2); margin-top: 8px; }
 .heat-legend .cell { width: 11px; }
+
+/* ---------- Voeding ---------- */
+.tiles.two { grid-template-columns: repeat(2, 1fr); }
+.tile-value small { font-size: .8rem; font-weight: 500; color: var(--text-2); }
+.bar { height: 8px; background: var(--heat-0); border-radius: 4px; margin: 8px 0 4px; overflow: hidden; }
+.bar > div { height: 100%; background: var(--accent); border-radius: 4px; transition: width .3s; }
+.chips { margin-top: 12px; }
+.chips .hint { margin-bottom: 4px; }
+.chip { padding: 7px 12px; border-radius: 18px; font-size: .85rem; font-weight: 500; }
+.chip small { color: var(--text-2); margin-left: 2px; }
+.seg { display: flex; background: var(--bg); border-radius: 10px; padding: 3px; margin-bottom: 14px; }
+.seg button { flex: 1; margin: 0; border: none; background: none; padding: 8px; font-size: .85rem; color: var(--text-2); }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+#food-summary { margin-top: 12px; }
