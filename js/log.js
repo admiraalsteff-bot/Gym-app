@@ -1,6 +1,6 @@
 // log.js — trainingen loggen: oefening, gewicht, herhalingen per set.
 import { getState, update, uid, today, formatDate } from './storage.js';
-import { MUSCLES, getExercises, findExercise } from './exercises.js';
+import { MUSCLES, getExercises, findExercise, e1rm } from './exercises.js';
 import { esc, $, toast } from './util.js';
 
 const view = () => $('#view-log');
@@ -78,8 +78,12 @@ function addSet(e) {
   if (isNaN(weight) || isNaN(reps) || reps < 1) return;
   const exerciseId = $('#log-exercise').value;
   lastExerciseId = exerciseId;
-  update((s) => s.sets.push({ id: uid(), date: selectedDate, exerciseId, weight, reps }));
-  toast('Set opgeslagen 💪');
+  const newSet = { id: uid(), date: selectedDate, exerciseId, weight, reps };
+  // Nieuw persoonlijk record? (beter geschat 1RM dan ooit voor deze oefening)
+  const previous = getState().sets.filter((s) => s.exerciseId === exerciseId);
+  const isPR = previous.length > 0 && e1rm(newSet) > Math.max(...previous.map(e1rm));
+  update((s) => s.sets.push(newSet));
+  toast(isPR ? 'Nieuw persoonlijk record! 🎉' : 'Set opgeslagen 💪');
   renderDaySets();
 }
 

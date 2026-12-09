@@ -1,9 +1,11 @@
 // app.js — startpunt: navigatie tussen de tabbladen + service worker registreren.
 import { renderLog } from './log.js';
+import { renderDashboard } from './dashboard.js';
 import { renderSettings } from './settings.js';
 
 const views = {
   log: renderLog,
+  dashboard: renderDashboard,
   settings: renderSettings,
 };
 
