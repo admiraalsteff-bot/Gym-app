@@ -1,0 +1,70 @@
+// storage.js — alle data wordt lokaal op je telefoon bewaard (localStorage).
+// Eén JSON-object onder één sleutel: simpel, en makkelijk te exporteren als back-up.
+
+const KEY = 'gymapp-v1';
+
+function defaults() {
+  return {
+    sets: [],             // { id, date: 'YYYY-MM-DD', exerciseId, weight, reps }
+    customExercises: [],  // { id, name, muscle, std, bw }
+    settings: { bodyweight: 75 },
+    food: [],             // { id, date, name, kcal, protein }
+    goals: { kcal: 2200, protein: 140 },
+  };
+}
+
+function load() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY));
+    const d = defaults();
+    return { ...d, ...saved, settings: { ...d.settings, ...saved?.settings }, goals: { ...d.goals, ...saved?.goals } };
+  } catch {
+    return defaults();
+  }
+}
+
+let state = load();
+
+export function getState() {
+  return state;
+}
+
+// Pas de data aan en sla meteen op: update(s => s.sets.push(...))
+export function update(fn) {
+  fn(state);
+  localStorage.setItem(KEY, JSON.stringify(state));
+}
+
+// Voor het importeren van een back-up
+export function replaceAll(obj) {
+  state = { ...defaults(), ...obj };
+  localStorage.setItem(KEY, JSON.stringify(state));
+}
+
+export function resetAll() {
+  replaceAll(defaults());
+}
+
+export function uid() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+}
+
+// Datum als 'YYYY-MM-DD' in je eigen tijdzone (niet UTC)
+export function toISODate(d = new Date()) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function today() {
+  return toISODate(new Date());
+}
+
+export function formatDate(iso, opts = { weekday: 'short', day: 'numeric', month: 'short' }) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('nl-NL', opts);
+}
+
+// Vraag de browser de data niet automatisch op te ruimen bij weinig opslagruimte
+if (navigator.storage?.persist) navigator.storage.persist();
