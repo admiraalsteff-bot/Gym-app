@@ -22,7 +22,7 @@ css/style.css         opmaak (licht + donker thema)
 js/app.js             navigatie tussen tabbladen
 js/storage.js         opslaan/laden van data
 js/exercises.js       oefeningenlijst + 1RM-berekening
-js/log.js             stap 1: sets loggen
+js/log.js             Training: workouts, timer, routines, geschiedenis
 js/dashboard.js       stap 2: grafieken, tabellen, heatmap
 js/nutrition.js       stap 3: voeding (zoeken, hoeveelheid kiezen, grafieken)
 js/food-search.js     zin ontleden + Open Food Facts-koppeling
@@ -87,6 +87,16 @@ Goed om te weten:
 - **Offline** werken de basislijst en je eigen producten gewoon; zoeken in Open Food Facts en barcodes opzoeken niet.
 - De camera werkt alleen via **HTTPS** (dus op GitHub Pages wel, via `http://` op je netwerk niet). De eerste keer vraagt je telefoon om toestemming.
 - Waarom niet USDA FoodData Central? Die heeft een API-sleutel nodig (die je in een app op je telefoon niet geheim kunt houden), alleen Engelse namen en weinig Nederlandse merkproducten.
+
+## Hoe workouts werken
+
+1. **Start** een lege workout of een routine (Full body A/B als voorbeeld, of je eigen routines).
+2. Tijdens de workout loopt een **timer** (nu − starttijd). De workout wordt na elke wijziging opgeslagen, dus de app sluiten of je telefoon vergrendelen is geen probleem.
+3. Per oefening zie je **wat je vorige keer deed**. Lege velden tonen die waarden in het grijs; vink je de set af, dan worden ze overgenomen.
+4. **Afronden**: alleen afgevinkte sets worden opgeslagen (in `sets`, met `workoutId`), plus een workout met naam, datum, start, eind en duur (in `workouts`). Alle grafieken en records lezen `sets`, dus de workout staat meteen in Voortgang.
+5. Vanuit de samenvatting kun je de workout **bewaren als routine**; vanuit de geschiedenis kun je een workout **herhalen** of **verwijderen**.
+
+Sets die je vóór deze versie hebt gelogd, verschijnen in de geschiedenis als "Training" per dag.
 
 ## Hoe je dagdoelen berekend worden
 

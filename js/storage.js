@@ -5,7 +5,10 @@ const KEY = 'gymapp-v1';
 
 function defaults() {
   return {
-    sets: [],             // { id, date: 'YYYY-MM-DD', exerciseId, weight, reps }
+    sets: [],             // { id, date: 'YYYY-MM-DD', exerciseId, weight, reps, workoutId }
+    workouts: [],         // { id, name, date, startedAt, endedAt, duration (sec), exerciseIds }
+    routines: [],         // eigen routines: { id, name, items: [{ exerciseId, sets }] }
+    activeWorkout: null,  // de workout die nu bezig is (blijft bewaard als je de app sluit)
     customExercises: [],  // { id, name, muscle, std, bw }
     settings: { bodyweight: 75 },
     food: [],             // { id, date, name, amount, grams, kcal, protein, carbs, fat, foodKey }

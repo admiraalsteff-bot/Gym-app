@@ -12,7 +12,7 @@ export function renderSettings() {
     <h1>Profiel</h1>
     <div class="tiles">
       <div class="tile hero"><span class="tile-value">${nf(st.settings.bodyweight)}<small>kg</small></span><span class="tile-label">lichaamsgewicht</span></div>
-      <div class="tile"><span class="tile-value">${new Set(st.sets.map((s) => s.date)).size}</span><span class="tile-label">trainingen</span></div>
+      <div class="tile"><span class="tile-value">${st.workouts.length + new Set(st.sets.filter((s) => !s.workoutId).map((s) => s.date)).size}</span><span class="tile-label">workouts</span></div>
       <div class="tile"><span class="tile-value">${st.food.length}</span><span class="tile-label">maaltijden</span></div>
     </div>
     <div class="card goals-card">

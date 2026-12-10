@@ -73,7 +73,14 @@ function renderPanel() {
 
   if (tab === 'overzicht') {
     const days = new Set(sets.map((s) => s.date));
-    const monthDays = [...days].filter((d) => d.startsWith(today().slice(0, 7))).length;
+    const month = today().slice(0, 7);
+    const { workouts } = getState();
+    // workouts + losse trainingsdagen van vóór de workout-functie
+    const looseDays = new Set(sets.filter((s) => !s.workoutId).map((s) => s.date));
+    const monthCount = workouts.filter((w) => w.date.startsWith(month)).length + [...looseDays].filter((d) => d.startsWith(month)).length;
+    const totalCount = workouts.length + looseDays.size;
+    const timed = workouts.filter((w) => w.duration);
+    const avgMin = timed.length ? Math.round(timed.reduce((t, w) => t + w.duration, 0) / timed.length / 60) : null;
     const streak = weekStreak(days);
     panel.innerHTML = `
       <div class="streak card">
@@ -82,9 +89,9 @@ function renderPanel() {
         <span>${streak ? 'Je hebt elke week getraind. Hou vol!' : 'Train deze week om een nieuwe reeks te starten.'}</span></div>
       </div>
       <div class="tiles">
-        <div class="tile hero"><span class="tile-value">${monthDays}</span><span class="tile-label">trainingen deze maand</span></div>
-        <div class="tile"><span class="tile-value">${days.size}</span><span class="tile-label">trainingen totaal</span></div>
-        <div class="tile"><span class="tile-value">${nf(sets.length, 0)}</span><span class="tile-label">sets totaal</span></div>
+        <div class="tile hero"><span class="tile-value">${monthCount}</span><span class="tile-label">workouts deze maand</span></div>
+        <div class="tile"><span class="tile-value">${totalCount}</span><span class="tile-label">workouts totaal</span></div>
+        <div class="tile"><span class="tile-value">${avgMin != null ? avgMin + '<small>min</small>' : nf(sets.length, 0)}</span><span class="tile-label">${avgMin != null ? 'gem. duur' : 'sets totaal'}</span></div>
       </div>
       <div class="card">
         <h3>Trainingsdagen, afgelopen 26 weken</h3>

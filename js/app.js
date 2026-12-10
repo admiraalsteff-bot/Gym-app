@@ -1,5 +1,5 @@
 // app.js — startpunt: navigatie tussen de tabbladen + service worker registreren.
-import { renderLog } from './log.js';
+import { renderLog, updateActiveBar } from './log.js';
 import { renderDashboard } from './dashboard.js';
 import { renderNutrition } from './nutrition.js';
 import { renderSettings } from './settings.js';
@@ -33,7 +33,10 @@ function show(tab) {
   void view.offsetWidth;
   view.classList.add('enter');
   window.scrollTo(0, 0);
+  updateActiveBar();
 }
+
+document.getElementById('active-bar').addEventListener('click', () => { haptic(); location.hash = 'training'; });
 
 setupCharts();
 document.querySelectorAll('nav button').forEach((b) =>
