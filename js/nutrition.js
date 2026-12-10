@@ -6,6 +6,31 @@ import {
   toGrams, macrosFor, defaultAmount, amountLabel, round1,
 } from './food-search.js';
 import { scanBarcode } from './scanner.js';
+import { nf, haptic, weekStrip, enableSwipe, swipeRow } from './ui.js';
+
+export const MEALS = [
+  { id: 'ontbijt', label: 'Ontbijt' },
+  { id: 'lunch', label: 'Lunch' },
+  { id: 'diner', label: 'Diner' },
+  { id: 'snack', label: 'Snacks' },
+];
+
+// Kies de maaltijd op basis van de tijd (alleen voor vandaag)
+function mealForNow() {
+  const h = new Date().getHours() + new Date().getMinutes() / 60;
+  if (h >= 4 && h < 10.5) return 'ontbijt';
+  if (h >= 10.5 && h < 14.5) return 'lunch';
+  if (h >= 17 && h < 21) return 'diner';
+  return 'snack';
+}
+
+// Doelen voor koolhydraten en vet: opgeslagen, of afgeleid (25% van je calorieën uit vet, de rest koolhydraten)
+export function fullGoals() {
+  const g = getState().goals;
+  const fat = g.fat ?? Math.round((g.kcal * 0.25) / 9);
+  const carbs = g.carbs ?? Math.max(0, Math.round((g.kcal - g.protein * 4 - fat * 9) / 4));
+  return { ...g, fat, carbs };
+}
 
 const charts = {};
 let selectedDate = today();
@@ -14,6 +39,7 @@ let shown = new Map();   // key → product, voor de suggesties die nu in beeld 
 let picked = null;       // { food, qty, unit } — het product waarvan je de hoeveelheid kiest
 let offTimer = null;
 let offAbort = null;
+let preferredMeal = null; // gekozen via "+ toevoegen" bij een maaltijd
 
 const ICON_X = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 const SOURCE = { local: 'Basislijst', off: 'Open Food Facts', manual: 'Eigen invoer' };
@@ -23,8 +49,8 @@ export function renderNutrition() {
   $('#view-food').innerHTML = `
     <p class="eyebrow">${longToday()}</p>
     <h1>Voeding</h1>
-    <div id="food-progress" class="tiles two"></div>
-    <div id="macro-strip" class="macro-strip"></div>
+    <div id="food-week" class="week-strip"></div>
+    <div id="food-ring" class="card ring-card"></div>
 
     <div class="card">
       <label for="food-q">Wat heb je gegeten?</label>
@@ -43,7 +69,6 @@ export function renderNutrition() {
       <div id="favs" class="chips"></div>
     </div>
 
-    <label>Datum <input type="date" id="food-date" value="${selectedDate}" max="${today()}"></label>
     <div id="food-list"></div>
 
     <div class="card">
@@ -81,6 +106,7 @@ export function renderNutrition() {
           <label>Calorieën (kcal) <input type="number" id="goal-kcal" inputmode="numeric" min="500" max="10000" value="${goals.kcal}"></label>
           <label>Eiwit (g) <input type="number" id="goal-protein" inputmode="numeric" min="10" max="500" value="${goals.protein}"></label>
         </div>
+        <p class="hint">Koolhydraten en vet worden hieruit berekend (25% van je calorieën uit vet). Of laat ze uitrekenen bij Profiel → Doelen berekenen.</p>
         <p class="hint">Vuistregel eiwit voor krachttraining: 1,6–2,2 g per kg lichaamsgewicht
           (voor jou ${Math.round(settings.bodyweight * 1.6)}–${Math.round(settings.bodyweight * 2.2)} g).</p>
         <button type="submit" class="primary">Doelen opslaan</button>
@@ -100,7 +126,11 @@ export function renderNutrition() {
     }
   });
   $('#scan-btn').addEventListener('click', onScan);
-  $('#food-date').addEventListener('change', (e) => { selectedDate = e.target.value || today(); renderDay(); });
+  weekStrip($('#food-week'), {
+    selected: selectedDate,
+    hasData: (iso) => getState().food.some((f) => f.date === iso),
+    onChange: (iso) => { selectedDate = iso; renderDay(); },
+  });
   $('#manual-form').addEventListener('submit', addManual);
   $('#goal-form').addEventListener('submit', saveGoals);
   document.querySelectorAll('[data-range]').forEach((b) =>
@@ -188,7 +218,7 @@ function renderSuggestions(parsed, mine, base, state = {}) {
 function openPicker(food, parsed) {
   const saved = getState().myFoods?.[food.key];
   const f = saved ? { ...food, ...saved } : food;
-  picked = { food: f, ...defaultAmount(f, parsed) };
+  picked = { food: f, ...defaultAmount(f, parsed), meal: preferredMeal || (selectedDate === today() ? mealForNow() : 'snack') };
   clearTimeout(offTimer); // late zoekresultaten niet meer tonen
   offAbort?.abort();
   $('#suggest').innerHTML = '';
@@ -224,12 +254,20 @@ function renderPicker() {
       </div>
     </div>
     <div id="pick-macros" class="macro-grid"></div>
+    <div class="seg meal-seg" role="group" aria-label="Maaltijd">
+      ${MEALS.map((m) => `<button type="button" data-meal="${m.id}" aria-pressed="${picked.meal === m.id}">${m.label}</button>`).join('')}
+    </div>
     <button type="button" id="pick-add" class="primary">Toevoegen</button>
     ${isMine ? '<button type="button" id="pick-forget" class="text-btn">Verwijder uit mijn producten</button>' : ''}`;
 
   const qtyInput = $('#pick-qty');
   qtyInput.addEventListener('input', () => { picked.qty = parseFloat(qtyInput.value.replace(',', '.')) || 0; renderPickMacros(); });
   el.querySelectorAll('[data-unit]').forEach((b) => b.addEventListener('click', () => switchUnit(b.dataset.unit)));
+  el.querySelectorAll('[data-meal]').forEach((b) => b.addEventListener('click', () => {
+    haptic();
+    picked.meal = b.dataset.meal;
+    el.querySelectorAll('[data-meal]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  }));
   $('#pick-close').addEventListener('click', () => { closePicker(); $('#favs').hidden = false; });
   $('#pick-add').addEventListener('click', addPicked);
   $('#pick-forget')?.addEventListener('click', () => {
@@ -255,16 +293,18 @@ function renderPickMacros() {
   const { food, qty, unit } = picked;
   const m = macrosFor(food, toGrams(food, qty, unit));
   $('#pick-macros').innerHTML = `
-    <div class="macro hero"><b>${m.kcal}</b><span>kcal</span></div>
-    <div class="macro"><b>${m.protein}</b><span>eiwit g</span></div>
-    <div class="macro"><b>${m.carbs}</b><span>koolh. g</span></div>
-    <div class="macro"><b>${m.fat}</b><span>vet g</span></div>`;
+    <div class="macro hero"><b>${nf(m.kcal, 0)}</b><span>kcal</span></div>
+    <div class="macro"><b>${nf(m.protein)}</b><span>eiwit g</span></div>
+    <div class="macro"><b>${nf(m.carbs)}</b><span>koolh. g</span></div>
+    <div class="macro"><b>${nf(m.fat)}</b><span>vet g</span></div>`;
 }
 
 function addPicked() {
-  const { food, qty, unit } = picked;
+  const { food, qty, unit, meal } = picked;
   if (!(qty > 0)) { toast('Vul een hoeveelheid in'); return; }
-  addEntry(food, qty, unit);
+  haptic(12);
+  addEntry(food, qty, unit, meal);
+  preferredMeal = null;
   $('#food-q').value = '';
   closePicker();
   renderFavs();
@@ -272,14 +312,14 @@ function addPicked() {
 }
 
 // Voeg toe aan de dag én onthoud het product bij "mijn producten"
-function addEntry(food, qty, unit) {
+function addEntry(food, qty, unit, meal = selectedDate === today() ? mealForNow() : 'snack') {
   const grams = toGrams(food, qty, unit);
   const m = macrosFor(food, grams);
   const label = amountLabel(food, qty, unit);
   update((s) => {
     s.food.push({
       id: uid(), date: selectedDate, name: food.brand ? `${food.name} (${food.brand})` : food.name,
-      amount: label, grams: Math.round(grams), ...m, foodKey: food.key,
+      amount: label, grams: Math.round(grams), ...m, foodKey: food.key, meal,
     });
     s.myFoods ??= {};
     const prev = s.myFoods[food.key];
@@ -355,7 +395,12 @@ function saveGoals(e) {
   e.preventDefault();
   const kcal = parseInt($('#goal-kcal').value, 10);
   const protein = parseInt($('#goal-protein').value, 10);
-  update((s) => { if (kcal > 0) s.goals.kcal = kcal; if (protein > 0) s.goals.protein = protein; });
+  update((s) => {
+    if (kcal > 0) s.goals.kcal = kcal;
+    if (protein > 0) s.goals.protein = protein;
+    delete s.goals.carbs; // koolhydraten en vet opnieuw afleiden van de nieuwe doelen
+    delete s.goals.fat;
+  });
   toast('Doelen opgeslagen');
   renderDay();
   renderCharts();
@@ -369,50 +414,90 @@ function dayTotals(date) {
   return { items, kcal: Math.round(sum('kcal')), protein: sum('protein'), carbs: sum('carbs'), fat: sum('fat') };
 }
 
+function ring(pct, size, stroke, cls = '') {
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  const p = Math.max(0, Math.min(1, pct));
+  return `<svg class="ring ${cls}" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">
+    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" stroke-width="${stroke}" class="ring-track"/>
+    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" stroke-width="${stroke}" class="ring-fill"
+      stroke-dasharray="${c}" stroke-dashoffset="${c}" data-offset="${c * (1 - p)}" transform="rotate(-90 ${size / 2} ${size / 2})"/>
+  </svg>`;
+}
+
 function renderDay() {
-  const { goals } = getState();
+  const g = fullGoals();
   const t = dayTotals(selectedDate);
-  const tile = (label, val, goal, unit) => {
-    const pct = Math.min(100, (val / goal) * 100);
-    const left = round1(goal - val);
-    return `<div class="tile${left <= 0 ? ' hero' : ''}">
-      <span class="tile-label">${label}</span>
-      <span class="tile-value">${val}<small> / ${goal} ${unit}</small></span>
-      <div class="bar" role="progressbar" aria-valuenow="${val}" aria-valuemax="${goal}"><div style="--w:${pct}%"></div></div>
-      <span class="tile-label">${left > 0 ? `nog ${left} ${unit}` : `doel gehaald ✓${left < 0 ? ` (+${-left})` : ''}`}</span>
-    </div>`;
-  };
-  $('#food-progress').innerHTML = tile('Calorieën', t.kcal, goals.kcal, 'kcal') + tile('Eiwit', t.protein, goals.protein, 'g');
+  const left = g.kcal - t.kcal;
 
-  // Verdeling van je calorieën over de macro's (eiwit en koolhydraten 4 kcal/g, vet 9 kcal/g)
-  const kc = { p: t.protein * 4, c: t.carbs * 4, f: t.fat * 9 };
-  const total = kc.p + kc.c + kc.f || 1;
-  $('#macro-strip').innerHTML = `
-    <div><b>${t.carbs}<small> g</small></b><span>koolhydraten</span></div>
-    <div><b>${t.fat}<small> g</small></b><span>vet</span></div>
-    <div class="macro-split" aria-label="Verdeling calorieën: eiwit ${Math.round(kc.p / total * 100)}%, koolhydraten ${Math.round(kc.c / total * 100)}%, vet ${Math.round(kc.f / total * 100)}%">
-      <div class="split-bar"><i style="--w:${kc.p / total * 100}%" class="sp"></i><i style="--w:${kc.c / total * 100}%" class="sc"></i><i style="--w:${kc.f / total * 100}%" class="sf"></i></div>
-      <span>E ${Math.round(kc.p / total * 100)}% · K ${Math.round(kc.c / total * 100)}% · V ${Math.round(kc.f / total * 100)}%</span>
+  const macro = (label, val, goal) => `
+    <div class="mini-ring">
+      <div class="mini-ring-svg">${ring(val / goal, 58, 6)}<span>${Math.round((val / goal) * 100)}%</span></div>
+      <div><b>${nf(val, 0)}<small> / ${nf(goal, 0)} g</small></b><span>${label}</span></div>
     </div>`;
 
-  $('#food-list').innerHTML = t.items.length
-    ? `<div class="card"><h3>${formatDate(selectedDate, { weekday: 'long', day: 'numeric', month: 'long' })}</h3>
-        <ul class="food-rows">${t.items.map((f) => `
-          <li>
-            <div class="fr-main"><span class="fr-name">${esc(f.name)}</span>
-              <span class="fr-sub">${f.amount ? esc(f.amount) + ' · ' : ''}E ${f.protein ?? 0} · K ${f.carbs ?? '–'} · V ${f.fat ?? '–'}</span></div>
-            <span class="fr-kcal">${f.kcal}<small> kcal</small></span>
-            <button class="icon" data-del="${f.id}" aria-label="Verwijderen">${ICON_X}</button>
-          </li>`).join('')}
-        </ul></div>`
-    : `<p class="empty">Nog niets gelogd op ${formatDate(selectedDate)}.</p>`;
+  $('#food-ring').innerHTML = `
+    <div class="big-ring">
+      ${ring(t.kcal / g.kcal, 168, 14, left < 0 ? 'over' : '')}
+      <div class="big-ring-label">
+        <b>${nf(Math.abs(left), 0)}</b>
+        <span>${left >= 0 ? 'kcal over' : 'kcal boven doel'}</span>
+        <small>${nf(t.kcal, 0)} / ${nf(g.kcal, 0)}</small>
+      </div>
+    </div>
+    <div class="mini-rings">
+      ${macro('eiwit', t.protein, g.protein)}
+      ${macro('koolhydraten', t.carbs, g.carbs)}
+      ${macro('vet', t.fat, g.fat)}
+    </div>`;
+  // ringen vloeiend laten vollopen
+  requestAnimationFrame(() => requestAnimationFrame(() =>
+    document.querySelectorAll('#food-ring .ring-fill').forEach((c) => { c.style.strokeDashoffset = c.dataset.offset; })));
 
-  document.querySelectorAll('#food-list [data-del]').forEach((b) =>
-    b.addEventListener('click', () => {
-      update((s) => { s.food = s.food.filter((f) => f.id !== b.dataset.del); });
-      renderDay();
-      renderCharts();
-    }));
+  // Per maaltijd
+  const byMeal = Object.fromEntries(MEALS.map((m) => [m.id, []]));
+  for (const f of t.items) (byMeal[f.meal] || byMeal.snack).push(f);
+
+  $('#food-list').innerHTML = `<div class="card meals">` + MEALS.map((m) => {
+    const items = byMeal[m.id];
+    const kcal = items.reduce((sum, f) => sum + f.kcal, 0);
+    return `<section class="meal">
+      <div class="meal-head">
+        <h3>${m.label}</h3>
+        <span class="meal-kcal">${items.length ? nf(kcal, 0) + ' kcal' : ''}</span>
+        <button type="button" class="meal-add" data-add-meal="${m.id}" aria-label="Toevoegen aan ${m.label.toLowerCase()}">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+      </div>
+      ${items.length ? `<ul class="swipe-list">${items.map((f) => swipeRow(f.id, `
+        <div class="fr-main"><span class="fr-name">${esc(f.name)}</span>
+          <span class="fr-sub">${f.amount ? esc(f.amount) + ' · ' : ''}E ${nf(f.protein ?? 0)} · K ${nf(f.carbs)} · V ${nf(f.fat)}</span></div>
+        <span class="fr-kcal">${nf(f.kcal, 0)}<small> kcal</small></span>`)).join('')}</ul>` : ''}
+    </section>`;
+  }).join('') + `</div>${t.items.length ? '<p class="hint center">Veeg naar links om te verwijderen.</p>' : ''}`;
+
+  document.querySelectorAll('[data-add-meal]').forEach((b) => b.addEventListener('click', () => {
+    haptic();
+    preferredMeal = b.dataset.addMeal;
+    if (picked) { picked.meal = preferredMeal; renderPicker(); }
+    const q = $('#food-q');
+    q.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    q.focus({ preventScroll: true });
+    toast(`Toevoegen aan ${MEALS.find((m) => m.id === preferredMeal).label.toLowerCase()}`);
+  }));
+
+  enableSwipe($('#food-list'), (id) => {
+    const idx = getState().food.findIndex((f) => f.id === id);
+    if (idx < 0) return;
+    const removed = getState().food[idx];
+    update((s) => { s.food.splice(idx, 1); });
+    renderDay();
+    renderCharts();
+    toast(`${removed.name} verwijderd`, {
+      action: 'Ongedaan maken',
+      onAction: () => { update((s) => s.food.splice(idx, 0, removed)); renderDay(); renderCharts(); },
+    });
+  });
 }
 
 /* ---------- Grafieken: twee aparte grafieken (kcal en gram hebben elk hun eigen as) ---------- */

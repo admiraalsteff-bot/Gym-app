@@ -1,6 +1,6 @@
 // sw.js — service worker: bewaart de app-bestanden zodat hij offline werkt.
 // Verander VERSION als je bestanden aanpast, dan haalt de telefoon de nieuwe versie op.
-const VERSION = 'gym-v6';
+const VERSION = 'gym-v7';
 const FILES = [
   './',
   './index.html',
@@ -17,6 +17,8 @@ const FILES = [
   './js/foods-db.js',
   './js/food-search.js',
   './js/scanner.js',
+  './js/ui.js',
+  './js/onboarding.js',
   './vendor/zxing.min.js',
   './vendor/chart.umd.min.js',
   './icons/icon.svg',

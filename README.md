@@ -28,7 +28,9 @@ js/nutrition.js       stap 3: voeding (zoeken, hoeveelheid kiezen, grafieken)
 js/food-search.js     zin ontleden + Open Food Facts-koppeling
 js/foods-db.js        ingebouwde basisproducten (offline)
 js/scanner.js         barcodescanner (camera)
-js/settings.js        lichaamsgewicht, back-up
+js/settings.js        profiel: doelen, lichaamsgewicht, back-up
+js/onboarding.js      welkomstscherm + calorie/eiwit-berekening
+js/ui.js              weekstrip, vegen, schuifpaneel, getallen, trillen
 sw.js                 service worker (offline)
 vendor/chart.umd.min.js  Chart.js
 ```
@@ -85,6 +87,17 @@ Goed om te weten:
 - **Offline** werken de basislijst en je eigen producten gewoon; zoeken in Open Food Facts en barcodes opzoeken niet.
 - De camera werkt alleen via **HTTPS** (dus op GitHub Pages wel, via `http://` op je netwerk niet). De eerste keer vraagt je telefoon om toestemming.
 - Waarom niet USDA FoodData Central? Die heeft een API-sleutel nodig (die je in een app op je telefoon niet geheim kunt houden), alleen Engelse namen en weinig Nederlandse merkproducten.
+
+## Hoe je dagdoelen berekend worden
+
+Bij het welkomstscherm (of Profiel → Doelen berekenen):
+
+1. Ruststofwisseling met de Mifflin-St Jeor-formule: `10 × gewicht + 6,25 × lengte − 5 × leeftijd + 5` (man) of `− 161` (vrouw).
+2. × activiteit: weinig 1,375 · gemiddeld 1,55 · veel 1,725.
+3. Doel: afvallen −450 kcal · op gewicht ±0 · spieren opbouwen +250 kcal.
+4. Eiwit 2,0 g per kg (afvallen, spieren) of 1,8 g per kg (op gewicht). Vet 25% van de calorieën, de rest koolhydraten.
+
+Dit is een schatting: kijk na 2–3 weken of je gewicht de goede kant op gaat en stel bij.
 
 ## Hoe de krachtscore (radar chart) werkt
 

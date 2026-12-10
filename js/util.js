@@ -8,12 +8,21 @@ export function $(sel, root = document) {
 }
 
 let toastTimer;
-export function toast(msg) {
+// toast('Opgeslagen') of toast('Set verwijderd', { action: 'Ongedaan maken', onAction: () => … })
+export function toast(msg, opts = {}) {
   const el = $('#toast');
   el.textContent = msg;
+  el.classList.toggle('has-action', !!opts.action);
+  if (opts.action) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = opts.action;
+    b.onclick = () => { el.classList.remove('show'); opts.onAction(); };
+    el.append(b);
+  }
   el.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 2000);
+  toastTimer = setTimeout(() => el.classList.remove('show'), opts.action ? 4500 : 2000);
 }
 
 // Lees een CSS-variabele (handig voor grafiekkleuren in licht/donker)

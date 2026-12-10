@@ -2,9 +2,11 @@
 import { getState, today, toISODate, formatDate } from './storage.js';
 import { MUSCLES, findExercise, e1rm, round1 } from './exercises.js';
 import { esc, $, cssVar, tooltipStyle } from './util.js';
+import { nf, haptic } from './ui.js';
 
 const charts = {}; // bewaar Chart.js-instanties zodat we ze kunnen opruimen bij opnieuw tekenen
 let selectedExercise = null;
+let tab = 'overzicht';
 
 function destroy(name) {
   charts[name]?.destroy();
@@ -15,69 +17,113 @@ function chartTheme() {
   return { s1: cssVar('--series-1'), s2: cssVar('--series-2'), text: cssVar('--text'), text2: cssVar('--text-2'), surface: cssVar('--surface'), grid: cssVar('--grid') };
 }
 
+// Aantal weken op rij (t/m deze week) met minstens één training
+function weekStreak(days) {
+  const weekKey = (iso) => {
+    const [y, m, d] = iso.split('-').map(Number);
+    const date = new Date(y, m - 1, d);
+    date.setDate(date.getDate() - ((date.getDay() + 6) % 7)); // maandag
+    return toISODate(date);
+  };
+  const weeks = new Set([...days].map(weekKey));
+  const cur = new Date();
+  cur.setDate(cur.getDate() - ((cur.getDay() + 6) % 7));
+  if (!weeks.has(toISODate(cur))) cur.setDate(cur.getDate() - 7); // deze week nog niet getraind telt niet als breuk
+  let n = 0;
+  while (weeks.has(toISODate(cur))) { n++; cur.setDate(cur.getDate() - 7); }
+  return n;
+}
+
+const TABS = [['overzicht', 'Overzicht'], ['oefeningen', 'Oefeningen'], ['records', 'Records']];
+
 export function renderDashboard() {
   const { sets } = getState();
   const v = $('#view-dashboard');
 
   if (!sets.length) {
-    v.innerHTML = `<p class="eyebrow">Jouw progressie</p><h1>Voortgang</h1><p class="empty">Nog geen trainingen gelogd.<br>Log je eerste set bij <a href="#training">Training</a>.</p>`;
+    v.innerHTML = `<p class="eyebrow">Jouw progressie</p><h1>Voortgang</h1>
+      <div class="empty-card"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 6-7"/></svg>
+      <div><b>Nog geen trainingen</b><span>Log je eerste set bij <a href="#training">Training</a>, dan verschijnt hier je progressie.</span></div></div>`;
     return;
   }
-
-  // Oefeningen die je ooit gedaan hebt, meest recente eerst
-  const done = [...new Set([...sets].sort((a, b) => b.date.localeCompare(a.date)).map((s) => s.exerciseId))];
-  if (!done.includes(selectedExercise)) selectedExercise = done[0];
-
-  const days = new Set(sets.map((s) => s.date));
-  const monthPrefix = today().slice(0, 7);
-  const monthDays = [...days].filter((d) => d.startsWith(monthPrefix)).length;
 
   v.innerHTML = `
     <p class="eyebrow">Jouw progressie</p>
     <h1>Voortgang</h1>
-    <div class="tiles">
-      <div class="tile hero"><span class="tile-value">${monthDays}</span><span class="tile-label">trainingen deze maand</span></div>
-      <div class="tile"><span class="tile-value">${days.size}</span><span class="tile-label">trainingen totaal</span></div>
-      <div class="tile"><span class="tile-value">${sets.length}</span><span class="tile-label">sets totaal</span></div>
-    </div>
+    <div class="seg tabs" role="tablist">${TABS.map(([id, label]) => `<button type="button" role="tab" data-tab="${id}" aria-selected="${tab === id}" aria-pressed="${tab === id}">${label}</button>`).join('')}</div>
+    <div id="dash-panel" role="tabpanel"></div>`;
 
-    <div class="card">
-      <h3>Trainingsdagen, afgelopen 26 weken</h3>
-      <div id="heatmap"></div>
-      <p id="heat-info" class="hint">Tik op een dag voor details.</p>
-    </div>
+  v.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => {
+    if (tab === b.dataset.tab) return;
+    haptic();
+    tab = b.dataset.tab;
+    v.querySelectorAll('[data-tab]').forEach((x) => { x.setAttribute('aria-selected', String(x === b)); x.setAttribute('aria-pressed', String(x === b)); });
+    renderPanel();
+  }));
+  renderPanel();
+}
 
-    <div class="card">
-      <h3>Krachtscore per spiergroep (laatste 90 dagen)</h3>
-      <div class="chart-box square"><canvas id="radar" role="img" aria-label="Radar chart van krachtscore per spiergroep"></canvas></div>
-      <p class="hint">100 = gemiddeld getraind niveau voor jouw lichaamsgewicht (${getState().settings.bodyweight} kg),
-        op basis van je beste geschatte 1RM per spiergroep. Beginners zitten vaak rond 40–70.</p>
-      <table id="radar-table"></table>
-    </div>
+function renderPanel() {
+  Object.keys(charts).forEach(destroy);
+  const { sets } = getState();
+  const panel = $('#dash-panel');
+  // Oefeningen die je ooit gedaan hebt, meest recente eerst
+  const done = [...new Set([...sets].sort((a, b) => b.date.localeCompare(a.date)).map((s) => s.exerciseId))];
+  if (!done.includes(selectedExercise)) selectedExercise = done[0];
 
-    <div class="card">
-      <h3>Progressie per oefening</h3>
-      <label>Oefening
-        <select id="dash-exercise">${done.map((id) => `<option value="${id}">${esc(findExercise(id).name)}</option>`).join('')}</select>
-      </label>
-      <div class="chart-box"><canvas id="line" role="img" aria-label="Lijngrafiek van gewicht per trainingsdag"></canvas></div>
-      <p class="hint">Geschat 1RM = wat je naar schatting één keer zou kunnen tillen (gewicht × (1 + herhalingen/30)).</p>
-      <h3 class="mt">Laatste trainingen</h3>
-      <div class="table-scroll"><table id="history-table"></table></div>
-    </div>
-
-    <div class="card">
-      <h3>Persoonlijke records</h3>
-      <div class="table-scroll"><table id="pr-table"></table></div>
-    </div>`;
-
-  $('#dash-exercise').value = selectedExercise;
-  $('#dash-exercise').addEventListener('change', (e) => { selectedExercise = e.target.value; renderExercise(); });
-
-  renderHeatmap();
-  renderRadar();
-  renderExercise();
-  renderPRs(done);
+  if (tab === 'overzicht') {
+    const days = new Set(sets.map((s) => s.date));
+    const monthDays = [...days].filter((d) => d.startsWith(today().slice(0, 7))).length;
+    const streak = weekStreak(days);
+    panel.innerHTML = `
+      <div class="streak card">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22c4 0 7-2.7 7-7 0-3-1.6-5.2-3.2-7-.4 1.6-1.3 2.8-2.6 3.3C13.6 7.6 12 4.6 9 2c.3 3-1.6 5-3 7-1.2 1.7-2 3.6-2 6 0 4.3 3.6 7 8 7z"/></svg>
+        <div><b>${streak} ${streak === 1 ? 'week' : 'weken'} op rij</b>
+        <span>${streak ? 'Je hebt elke week getraind. Hou vol!' : 'Train deze week om een nieuwe reeks te starten.'}</span></div>
+      </div>
+      <div class="tiles">
+        <div class="tile hero"><span class="tile-value">${monthDays}</span><span class="tile-label">trainingen deze maand</span></div>
+        <div class="tile"><span class="tile-value">${days.size}</span><span class="tile-label">trainingen totaal</span></div>
+        <div class="tile"><span class="tile-value">${nf(sets.length, 0)}</span><span class="tile-label">sets totaal</span></div>
+      </div>
+      <div class="card">
+        <h3>Trainingsdagen, afgelopen 26 weken</h3>
+        <div id="heatmap"></div>
+        <p id="heat-info" class="hint">Tik op een dag voor details.</p>
+      </div>
+      <div class="card">
+        <h3>Krachtscore per spiergroep</h3>
+        <p class="hint">Laatste 90 dagen. 100 = gemiddeld getraind niveau voor ${nf(getState().settings.bodyweight)} kg lichaamsgewicht; beginners zitten vaak rond 40–70.</p>
+        <div class="chart-box square"><canvas id="radar" role="img" aria-label="Radar chart van krachtscore per spiergroep"></canvas></div>
+        <details class="inline-details"><summary>Toon als tabel</summary><table id="radar-table"></table></details>
+      </div>`;
+    renderHeatmap();
+    renderRadar();
+  } else if (tab === 'oefeningen') {
+    panel.innerHTML = `
+      <div class="chip-scroll ex-chips">${done.map((id) => `<button type="button" class="chip" data-ex="${esc(id)}" aria-pressed="${id === selectedExercise}">${esc(findExercise(id).name)}</button>`).join('')}</div>
+      <div class="card">
+        <div id="ex-summary" class="ex-summary"></div>
+        <div class="chart-box"><canvas id="line" role="img" aria-label="Lijngrafiek van gewicht per trainingsdag"></canvas></div>
+        <p class="hint">Geschat 1RM = wat je naar schatting één keer zou kunnen tillen (gewicht × (1 + herhalingen/30)).</p>
+      </div>
+      <div class="card">
+        <h3>Laatste trainingen</h3>
+        <div class="table-scroll"><table id="history-table"></table></div>
+      </div>`;
+    panel.querySelectorAll('[data-ex]').forEach((c) => c.addEventListener('click', () => {
+      haptic();
+      selectedExercise = c.dataset.ex;
+      panel.querySelectorAll('[data-ex]').forEach((x) => x.setAttribute('aria-pressed', String(x === c)));
+      renderExercise();
+    }));
+    panel.querySelector('.chip[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+    renderExercise();
+  } else {
+    panel.innerHTML = `<div id="pr-cards"></div>
+      <div class="card"><h3>Alle records</h3><div class="table-scroll"><table id="pr-table"></table></div></div>`;
+    renderPRs(done);
+  }
 }
 
 /* ---------- Radar chart: kracht per spiergroep ---------- */
@@ -214,15 +260,22 @@ function renderExercise() {
       },
       plugins: {
         legend: { position: 'top', align: 'start', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 7, boxHeight: 7, padding: 16, color: t.text2, font: { size: 12, weight: '500' } } },
-        tooltip: { ...tooltipStyle(), callbacks: { title: (items) => fmt(items[0].parsed.x), label: (c) => ` ${c.dataset.label}: ${c.parsed.y} kg` } },
+        tooltip: { ...tooltipStyle(), callbacks: { title: (items) => fmt(items[0].parsed.x), label: (c) => ` ${c.dataset.label}: ${nf(c.parsed.y)} kg` } },
       },
     },
   });
 
+  const first = sessions[0], last = sessions.at(-1);
+  const gain = last.best1rm - first.best1rm;
+  $('#ex-summary').innerHTML = `
+    <div><b>${nf(last.best1rm)}<small> kg</small></b><span>geschat 1RM</span></div>
+    <div><b class="${gain > 0 ? 'up' : ''}">${gain > 0 ? '+' : ''}${nf(gain)}<small> kg</small></b><span>sinds ${formatDate(first.date, { day: 'numeric', month: 'short' })}</span></div>
+    <div><b>${sessions.length}</b><span>trainingen</span></div>`;
+
   const recent = sessions.slice(-10).reverse();
   $('#history-table').innerHTML = `<thead><tr><th>Datum</th><th>Sets (kg × herh.)</th><th class="num">1RM</th></tr></thead><tbody>` +
     recent.map((s) => `<tr><td class="nowrap">${formatDate(s.date, { day: 'numeric', month: 'short' })}</td>
-      <td>${s.sets.map((x) => `${x.weight}×${x.reps}`).join(', ')}</td><td class="num">${s.best1rm}</td></tr>`).join('') +
+      <td>${s.sets.map((x) => `${nf(x.weight, 2)}×${x.reps}`).join(', ')}</td><td class="num">${nf(s.best1rm)}</td></tr>`).join('') +
     '</tbody>';
 }
 
@@ -236,10 +289,34 @@ function renderPRs(exerciseIds) {
     return { name: findExercise(id).name, heaviest, best };
   }).sort((a, b) => a.name.localeCompare(b.name));
 
+  // Records van de afgelopen 30 dagen als opvallende kaartjes
+  const cutoff = new Date();
+  cutoff.setDate(cutoff.getDate() - 30);
+  const from = toISODate(cutoff);
+  const fresh = exerciseIds.map((id) => {
+    const list = sets.filter((s) => s.exerciseId === id);
+    const best = list.reduce((a, s) => (e1rm(s) > e1rm(a) ? s : a));
+    const before = list.filter((s) => s.date < best.date);
+    return { id, best, prev: before.length ? Math.max(...before.map(e1rm)) : null };
+  }).filter((r) => r.best.date >= from && r.prev != null)
+    .sort((a, b) => b.best.date.localeCompare(a.best.date))
+    .slice(0, 6);
+
+  $('#pr-cards').innerHTML = fresh.length
+    ? `<p class="section-label">Nieuwe records · laatste 30 dagen</p><div class="pr-grid">${fresh.map((r) => `
+        <div class="pr-card">
+          <span class="pr-badge">Nieuw record</span>
+          <p class="pr-name">${esc(findExercise(r.id).name)}</p>
+          <b>${nf(e1rm(r.best))}<small> kg</small></b>
+          <span class="pr-sub">+${nf(e1rm(r.best) - r.prev)} kg · ${nf(r.best.weight, 2)} × ${r.best.reps}</span>
+          <span class="pr-date">${formatDate(r.best.date, { day: 'numeric', month: 'short' })}</span>
+        </div>`).join('')}</div>`
+    : `<div class="empty-card"><div><b>Geen nieuwe records in de afgelopen 30 dagen</b><span>Probeer elke week iets meer gewicht of een herhaling extra.</span></div></div>`;
+
   $('#pr-table').innerHTML = `<thead><tr><th>Oefening</th><th class="num">Zwaarst</th><th class="num">Best 1RM</th><th class="num">Datum</th></tr></thead><tbody>` +
     rows.map((r) => `<tr><td>${esc(r.name)}</td>
-      <td class="num nowrap">${r.heaviest.weight} kg × ${r.heaviest.reps}</td>
-      <td class="num">${round1(e1rm(r.best))}</td>
+      <td class="num nowrap">${nf(r.heaviest.weight, 2)} kg × ${r.heaviest.reps}</td>
+      <td class="num">${nf(e1rm(r.best))}</td>
       <td class="num nowrap">${formatDate(r.best.date, { day: 'numeric', month: 'short' })}</td></tr>`).join('') +
     '</tbody>';
 }

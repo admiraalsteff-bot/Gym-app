@@ -1,6 +1,9 @@
 // settings.js — lichaamsgewicht, back-up maken/terugzetten, alles wissen.
 import { getState, update, replaceAll, resetAll, today } from './storage.js';
 import { $, toast, ask } from './util.js';
+import { nf, parseNum } from './ui.js';
+import { fullGoals } from './nutrition.js';
+import { openOnboarding } from './onboarding.js';
 
 export function renderSettings() {
   const st = getState();
@@ -8,16 +11,26 @@ export function renderSettings() {
     <p class="eyebrow">Jij en je data</p>
     <h1>Profiel</h1>
     <div class="tiles">
-      <div class="tile hero"><span class="tile-value">${st.settings.bodyweight}<small>kg</small></span><span class="tile-label">lichaamsgewicht</span></div>
+      <div class="tile hero"><span class="tile-value">${nf(st.settings.bodyweight)}<small>kg</small></span><span class="tile-label">lichaamsgewicht</span></div>
       <div class="tile"><span class="tile-value">${new Set(st.sets.map((s) => s.date)).size}</span><span class="tile-label">trainingen</span></div>
       <div class="tile"><span class="tile-value">${st.food.length}</span><span class="tile-label">maaltijden</span></div>
     </div>
+    <div class="card goals-card">
+      <h3>Dagdoelen</h3>
+      <div class="goal-grid">
+        <div><b>${nf(fullGoals().kcal, 0)}</b><span>kcal</span></div>
+        <div><b>${fullGoals().protein}</b><span>eiwit g</span></div>
+        <div><b>${fullGoals().carbs}</b><span>koolh. g</span></div>
+        <div><b>${fullGoals().fat}</b><span>vet g</span></div>
+      </div>
+      <button type="button" id="calc-goals" class="primary">Doelen berekenen</button>
+    </div>
     <form id="bw-form" class="card">
       <label>Lichaamsgewicht (kg)
-        <input type="number" id="bw" inputmode="decimal" step="0.1" min="30" max="250" value="${st.settings.bodyweight}">
+        <input id="bw" inputmode="decimal" value="${nf(st.settings.bodyweight)}">
       </label>
       <p class="hint">Gebruikt voor de krachtscore in de radar chart en voor oefeningen met je eigen lichaamsgewicht.</p>
-      <button type="submit" class="primary">Opslaan</button>
+      <button type="submit">Opslaan</button>
     </form>
     <div class="card">
       <h3>Back-up</h3>
@@ -35,11 +48,14 @@ export function renderSettings() {
 
   $('#bw-form').addEventListener('submit', (e) => {
     e.preventDefault();
-    const v = parseFloat($('#bw').value);
-    if (v > 0) update((s) => { s.settings.bodyweight = v; });
+    const v = parseNum($('#bw').value);
+    if (!(v >= 30 && v <= 250)) { toast('Vul een gewicht tussen 30 en 250 kg in'); return; }
+    update((s) => { s.settings.bodyweight = v; });
     toast('Opgeslagen');
     renderSettings();
   });
+
+  $('#calc-goals').addEventListener('click', () => openOnboarding({ onDone: renderSettings }));
 
   $('#export').addEventListener('click', () => {
     const blob = new Blob([JSON.stringify(getState(), null, 2)], { type: 'application/json' });
