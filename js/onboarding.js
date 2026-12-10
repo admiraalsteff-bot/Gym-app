@@ -100,10 +100,9 @@ export function openOnboarding({ first = false, onDone } = {}) {
   })));
   root.querySelectorAll('input').forEach((i) => i.addEventListener('input', show));
 
-  root.querySelector('#onb-save').addEventListener('click', () => {
-    if (!read()) { toast('Vul je gegevens in'); return; }
+  let done = false;
+  function save() {
     const g = calcGoals(p);
-    haptic(15);
     update((s) => {
       s.settings.bodyweight = p.weight;
       s.settings.profile = { sex: p.sex, age: p.age, height: p.height, activity: p.activity, goal: p.goal };
@@ -111,13 +110,31 @@ export function openOnboarding({ first = false, onDone } = {}) {
       s.goals = { kcal: g.kcal, protein: g.protein, carbs: g.carbs, fat: g.fat };
     });
     logWeight(p.weight);
+    done = true;
+  }
+
+  root.querySelector('#onb-save').addEventListener('click', () => {
+    if (!read()) { toast('Vul je gegevens in'); return; }
+    haptic(15);
+    save();
     sheet.close();
     toast('Doelen opgeslagen');
     onDone?.();
   });
   root.querySelector('#onb-skip')?.addEventListener('click', () => {
     update((s) => { s.settings.onboarded = true; });
+    done = true;
     sheet.close();
   });
+
+  // Welkomstscherm weggeveegd of naast getikt i.p.v. op Start gedrukt?
+  // Bewaar dan toch wat je hebt ingevuld, en toon het scherm niet opnieuw.
+  if (first) {
+    root.addEventListener('close', () => {
+      if (done) return;
+      if (read()) { save(); toast('Gegevens opgeslagen'); onDone?.(); }
+      else update((s) => { s.settings.onboarded = true; });
+    });
+  }
   show();
 }
