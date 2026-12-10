@@ -1,6 +1,7 @@
-// sw.js — service worker: bewaart de app-bestanden zodat hij offline werkt.
-// Verander VERSION als je bestanden aanpast, dan haalt de telefoon de nieuwe versie op.
-const VERSION = 'gym-v10';
+// sw.js — service worker: zorgt dat de app ook offline werkt.
+// Met internet haalt hij altijd eerst de nieuwste bestanden op (en bewaart die);
+// zonder internet gebruikt hij de bewaarde versie. Zo komen aanpassingen vanzelf op je telefoon.
+const VERSION = 'gym-v11';
 const FILES = [
   './',
   './index.html',
@@ -59,6 +60,21 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  // Eigen bestanden: eerst uit de cache, anders van het netwerk
-  e.respondWith(caches.match(e.request, { ignoreSearch: true }).then((hit) => hit || fetch(e.request)));
+  // Andere websites (zoals Open Food Facts): gewoon doorlaten
+  if (url.origin !== self.location.origin) return;
+
+  // Eigen bestanden: eerst het netwerk (nieuwste versie), bij geen internet de bewaarde kopie
+  e.respondWith((async () => {
+    const cache = await caches.open(VERSION);
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 4000); // slecht bereik? niet eindeloos wachten
+      const res = await fetch(e.request, { cache: 'no-cache', signal: ctrl.signal });
+      clearTimeout(timer);
+      if (res.ok) cache.put(e.request, res.clone());
+      return res;
+    } catch {
+      return (await cache.match(e.request, { ignoreSearch: true })) || (await caches.match('./index.html')) || Response.error();
+    }
+  })());
 });
