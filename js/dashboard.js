@@ -2,6 +2,7 @@
 import { getState, today, toISODate, formatDate } from './storage.js';
 import { MUSCLES, findExercise, e1rm, round1 } from './exercises.js';
 import { esc, $, cssVar, tooltipStyle } from './util.js';
+import { muscleMap } from './musclemap.js';
 import { nf, haptic } from './ui.js';
 
 const charts = {}; // bewaar Chart.js-instanties zodat we ze kunnen opruimen bij opnieuw tekenen
@@ -63,6 +64,20 @@ export function renderDashboard() {
   renderPanel();
 }
 
+// Aantal sets per spiergroep vanaf maandag van deze week
+function weekMuscleSets(sets) {
+  const d = new Date();
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  const monday = toISODate(d);
+  const counts = {};
+  for (const s of sets) {
+    if (s.date < monday) continue;
+    const m = findExercise(s.exerciseId).muscle;
+    counts[m] = (counts[m] || 0) + 1;
+  }
+  return counts;
+}
+
 function renderPanel() {
   Object.keys(charts).forEach(destroy);
   const { sets } = getState();
@@ -87,6 +102,10 @@ function renderPanel() {
         <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22c4 0 7-2.7 7-7 0-3-1.6-5.2-3.2-7-.4 1.6-1.3 2.8-2.6 3.3C13.6 7.6 12 4.6 9 2c.3 3-1.6 5-3 7-1.2 1.7-2 3.6-2 6 0 4.3 3.6 7 8 7z"/></svg>
         <div><b>${streak} ${streak === 1 ? 'week' : 'weken'} op rij</b>
         <span>${streak ? 'Je hebt elke week getraind. Hou vol!' : 'Train deze week om een nieuwe reeks te starten.'}</span></div>
+      </div>
+      <div class="card">
+        <h3>Deze week getraind</h3>
+        ${muscleMap(weekMuscleSets(sets))}
       </div>
       <div class="tiles">
         <div class="tile hero"><span class="tile-value">${monthCount}</span><span class="tile-label">workouts deze maand</span></div>

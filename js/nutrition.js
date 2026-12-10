@@ -51,6 +51,7 @@ export function renderNutrition() {
     <h1>Voeding</h1>
     <div id="food-week" class="week-strip"></div>
     <div id="food-ring" class="card ring-card"></div>
+    <div id="water-card" class="card water-card"></div>
 
     <div class="card">
       <label for="food-q">Wat heb je gegeten?</label>
@@ -106,6 +107,7 @@ export function renderNutrition() {
           <label>Calorieën (kcal) <input type="number" id="goal-kcal" inputmode="numeric" min="500" max="10000" value="${goals.kcal}"></label>
           <label>Eiwit (g) <input type="number" id="goal-protein" inputmode="numeric" min="10" max="500" value="${goals.protein}"></label>
         </div>
+        <label>Water (glazen van 250 ml) <input type="number" id="goal-water" inputmode="numeric" min="1" max="20" value="${settings.waterGoal ?? 8}"></label>
         <p class="hint">Koolhydraten en vet worden hieruit berekend (25% van je calorieën uit vet). Of laat ze uitrekenen bij Profiel → Doelen berekenen.</p>
         <p class="hint">Vuistregel eiwit voor krachttraining: 1,6–2,2 g per kg lichaamsgewicht
           (voor jou ${Math.round(settings.bodyweight * 1.6)}–${Math.round(settings.bodyweight * 2.2)} g).</p>
@@ -395,7 +397,9 @@ function saveGoals(e) {
   e.preventDefault();
   const kcal = parseInt($('#goal-kcal').value, 10);
   const protein = parseInt($('#goal-protein').value, 10);
+  const water = parseInt($('#goal-water').value, 10);
   update((s) => {
+    if (water >= 1 && water <= 20) s.settings.waterGoal = water;
     if (kcal > 0) s.goals.kcal = kcal;
     if (protein > 0) s.goals.protein = protein;
     delete s.goals.carbs; // koolhydraten en vet opnieuw afleiden van de nieuwe doelen
@@ -404,6 +408,46 @@ function saveGoals(e) {
   toast('Doelen opgeslagen');
   renderDay();
   renderCharts();
+}
+
+/* ---------- Water ---------- */
+
+const GLASS = '<svg viewBox="0 0 24 30" aria-hidden="true"><path class="glass-water" d="M5.2 12h13.6l-1.3 14.2a2 2 0 0 1-2 1.8H8.5a2 2 0 0 1-2-1.8z"/><path class="glass-line" d="M3.5 3h17l-2.2 23.2a2 2 0 0 1-2 1.8H7.7a2 2 0 0 1-2-1.8z"/></svg>';
+
+function setWater(n) {
+  update((s) => {
+    s.water ??= {};
+    if (n > 0) s.water[selectedDate] = n;
+    else delete s.water[selectedDate];
+  });
+  renderWater(true);
+}
+
+function renderWater(changed = false) {
+  const { water = {}, settings } = getState();
+  const goal = settings.waterGoal ?? 8;
+  const n = water[selectedDate] || 0;
+  const slots = Math.max(goal, n);
+  const el = $('#water-card');
+  el.innerHTML = `
+    <div class="water-head">
+      <div><h3>Water</h3><span class="water-amount${n >= goal ? ' done' : ''}">${nf(n * 0.25, 2)} <small>/ ${nf(goal * 0.25, 2)} L</small></span></div>
+      <div class="water-btns">
+        <button type="button" class="water-step" data-w="-1" aria-label="Glas eraf" ${n ? '' : 'disabled'}>−</button>
+        <button type="button" class="water-step plus" data-w="1" aria-label="Glas water erbij">+</button>
+      </div>
+    </div>
+    <div class="glasses" role="group" aria-label="${n} van ${goal} glazen">
+      ${Array.from({ length: slots }, (_, i) => `<button type="button" class="glass${i < n ? ' full' : ''}${changed && i === n - 1 ? ' pop' : ''}" data-g="${i + 1}" aria-label="${i + 1} ${i ? 'glazen' : 'glas'}">${GLASS}</button>`).join('')}
+    </div>
+    <p class="hint">${n >= goal ? 'Doel gehaald, goed gedronken!' : `Nog ${goal - n} ${goal - n === 1 ? 'glas' : 'glazen'} (250 ml) te gaan. Tik op een glas of op +.`}</p>`;
+  el.querySelectorAll('[data-w]').forEach((b) => b.addEventListener('click', () => { haptic(); setWater(Math.max(0, n + Number(b.dataset.w))); }));
+  // tik op een glas: tot en met dat glas gedronken (nog eens tikken op het laatste = eentje minder)
+  el.querySelectorAll('[data-g]').forEach((b) => b.addEventListener('click', () => {
+    haptic();
+    const g = Number(b.dataset.g);
+    setWater(g === n ? g - 1 : g);
+  }));
 }
 
 /* ---------- Dagoverzicht ---------- */
@@ -441,6 +485,7 @@ function renderDay() {
     </div>`;
   // ringen vloeiend laten vollopen
   animateRings($('#food-ring'));
+  renderWater();
 
   // Per maaltijd
   const byMeal = Object.fromEntries(MEALS.map((m) => [m.id, []]));

@@ -23,6 +23,8 @@ js/app.js             navigatie tussen tabbladen
 js/storage.js         opslaan/laden van data
 js/exercises.js       oefeningenlijst (97 oefeningen) + 1RM-berekening
 js/exercise-tips.js   techniekuitleg per oefening
+js/musclemap.js       spierkaart (voor- en achterkant)
+js/photos.js          voortgangsfoto's (IndexedDB)
 js/log.js             Training: workouts, timer, routines, geschiedenis
 js/dashboard.js       stap 2: grafieken, tabellen, heatmap
 js/nutrition.js       stap 3: voeding (zoeken, hoeveelheid kiezen, grafieken)
@@ -105,6 +107,12 @@ Sets die je vóór deze versie hebt gelogd, verschijnen in de geschiedenis als "
 - **ⓘ-knop** bij een oefening: welke spieren het traint en de belangrijkste techniekpunten (`js/exercise-tips.js`).
 - **Weekdoel**: de ring op het Training-scherm telt je workouts van maandag t/m zondag. Het doel (1–7× per week) stel je in bij Profiel.
 - **Lichaamsgewicht**: sla bij Profiel af en toe je gewicht op (één meting per dag). Je ziet een grafiek en de verandering van de afgelopen 30 dagen. Het laatste gewicht wordt gebruikt voor de krachtscore.
+
+## Spierkaart, water en voortgangsfoto's
+
+- **Spierkaart** (Voortgang → Overzicht): voor- en achterkant van een figuurtje. Elke spiergroep kleurt feller naarmate je er deze week (vanaf maandag) meer sets voor deed: 1–3, 4–7 of 8+ sets. Richtlijn: ongeveer 10 sets per spiergroep per week.
+- **Water** (Voeding): tik op + of op een glas (250 ml). Het doel stel je in bij Voeding → Dagdoelen aanpassen.
+- **Voortgangsfoto's** (Profiel): worden verkleind en in IndexedDB (een database in de browser) op je telefoon bewaard, niet in de JSON-back-up. Tik op een foto en kies *Voor & na* om twee foto's naast elkaar te zien.
 
 ## Hoe je dagdoelen berekend worden
 

@@ -1,7 +1,8 @@
 // settings.js — lichaamsgewicht, back-up maken/terugzetten, alles wissen.
 import { getState, update, replaceAll, resetAll, today, logWeight, formatDate, toISODate } from './storage.js';
-import { $, toast, ask, cssVar, tooltipStyle } from './util.js';
-import { nf, parseNum, haptic } from './ui.js';
+import { $, toast, ask, cssVar, tooltipStyle, esc } from './util.js';
+import { nf, parseNum, haptic, openSheet } from './ui.js';
+import { listPhotos, addPhoto, deletePhoto, clearPhotos } from './photos.js';
 
 let weightChart = null;
 
@@ -95,6 +96,14 @@ export function renderSettings() {
         <button type="button" data-wg="1" aria-label="Meer">+</button>
       </div>
     </div>
+    <div class="card photos-card">
+      <div class="photos-head">
+        <h3>Voortgangsfoto's</h3>
+        <label class="photo-add">+ Foto<input type="file" id="photo-input" accept="image/*" hidden></label>
+      </div>
+      <div id="photo-grid" class="photo-grid"></div>
+      <p class="hint">Alleen op deze telefoon bewaard, en niet in de back-up. Tip: maak ze steeds op dezelfde plek, met hetzelfde licht en dezelfde houding.</p>
+    </div>
     <div class="card">
       <h3>Back-up</h3>
       <p class="hint">Je data staat alleen op dit toestel. Maak af en toe een back-up, bijvoorbeeld naar je cloudopslag.</p>
@@ -120,6 +129,8 @@ export function renderSettings() {
   });
 
   drawWeightChart(weights);
+  renderPhotos();
+  $('#photo-input').addEventListener('change', onPhotoFile);
 
   document.querySelectorAll('[data-wg]').forEach((b) => b.addEventListener('click', () => {
     let g = (getState().settings.weekGoal ?? 3) + Number(b.dataset.wg);
@@ -158,7 +169,90 @@ export function renderSettings() {
   $('#wipe').addEventListener('click', async () => {
     if (!(await ask('Weet je het zeker? Alle trainingen en voeding worden gewist.', 'Alles wissen'))) return;
     resetAll();
+    await clearPhotos();
     toast('Alles gewist');
     renderSettings();
   });
+}
+
+/* ---------- Voortgangsfoto's ---------- */
+
+let photoUrls = [];
+
+async function onPhotoFile(e) {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    await addPhoto(file);
+    haptic(15);
+    toast('Foto bewaard');
+    renderPhotos();
+  } catch (err) {
+    toast('Foto opslaan mislukt: ' + err.message);
+  }
+}
+const longDate = (iso) => formatDate(iso, { day: 'numeric', month: 'long', year: 'numeric' });
+
+async function renderPhotos() {
+  const grid = $('#photo-grid');
+  if (!grid) return;
+  let photos;
+  try {
+    photos = await listPhotos();
+  } catch {
+    grid.innerHTML = '<p class="hint">Foto\'s opslaan werkt niet in deze browser.</p>';
+    return;
+  }
+  photoUrls.forEach(URL.revokeObjectURL);
+  photoUrls = photos.map((ph) => URL.createObjectURL(ph.blob));
+  if (!photos.length) {
+    grid.innerHTML = `<label class="photo-empty">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+      <span>Maak je eerste foto</span><small>Over een paar maanden zie je het verschil</small>
+      <input type="file" accept="image/*" hidden></label>`;
+    grid.querySelector('input').addEventListener('change', onPhotoFile);
+    return;
+  }
+  grid.innerHTML = [...photos].reverse().map((ph) => {
+    const i = photos.indexOf(ph);
+    return `<button type="button" class="photo-thumb" data-i="${i}"><img src="${photoUrls[i]}" alt="Foto van ${esc(longDate(ph.date))}" loading="lazy"><span>${esc(formatDate(ph.date, { day: 'numeric', month: 'short' }))}</span></button>`;
+  }).join('');
+  grid.querySelectorAll('[data-i]').forEach((b) => b.addEventListener('click', () => openPhoto(photos, Number(b.dataset.i))));
+}
+
+function openPhoto(photos, index) {
+  let other = index > 0 ? 0 : photos.length - 1; // standaard vergelijken met de eerste (of nieuwste)
+  let compare = false;
+  const sheet = openSheet('<div class="photo-view"></div>', 'photo-sheet');
+  const root = sheet.el.querySelector('.photo-view');
+  const url = (i) => photoUrls[i];
+
+  function draw() {
+    const ph = photos[index];
+    const [a, b] = [Math.min(index, other), Math.max(index, other)];
+    root.innerHTML = `
+      <p class="eyebrow">${index + 1} van ${photos.length}</p>
+      <h2 class="sheet-title">${esc(longDate(ph.date))}</h2>
+      ${photos.length > 1 ? `<div class="seg" role="group"><button type="button" data-mode="one" aria-pressed="${!compare}">Foto</button><button type="button" data-mode="cmp" aria-pressed="${compare}">Voor &amp; na</button></div>` : ''}
+      ${compare ? `
+        <div class="photo-compare">
+          <figure><img src="${url(a)}" alt=""><figcaption>Voor · ${esc(formatDate(photos[a].date, { day: 'numeric', month: 'short', year: '2-digit' }))}</figcaption></figure>
+          <figure><img src="${url(b)}" alt=""><figcaption>Na · ${esc(formatDate(photos[b].date, { day: 'numeric', month: 'short', year: '2-digit' }))}</figcaption></figure>
+        </div>
+        <p class="hint">Vergelijk met:</p>
+        <div class="photo-strip">${photos.map((p, i) => i === index ? '' : `<button type="button" class="photo-mini" data-o="${i}" aria-pressed="${i === other}"><img src="${url(i)}" alt=""><span>${esc(formatDate(p.date, { day: 'numeric', month: 'short' }))}</span></button>`).join('')}</div>`
+      : `<img class="photo-big" src="${url(index)}" alt="Voortgangsfoto">`}
+      <button type="button" class="danger" id="photo-del">Foto verwijderen</button>`;
+    root.querySelectorAll('[data-mode]').forEach((btn) => btn.addEventListener('click', () => { haptic(); compare = btn.dataset.mode === 'cmp'; draw(); }));
+    root.querySelectorAll('[data-o]').forEach((btn) => btn.addEventListener('click', () => { haptic(); other = Number(btn.dataset.o); draw(); }));
+    root.querySelector('#photo-del').addEventListener('click', async () => {
+      if (!(await ask('Deze foto verwijderen?', 'Verwijderen'))) return;
+      await deletePhoto(ph.id);
+      sheet.close();
+      toast('Foto verwijderd');
+      renderPhotos();
+    });
+  }
+  draw();
 }

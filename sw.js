@@ -1,7 +1,7 @@
 // sw.js — service worker: zorgt dat de app ook offline werkt.
 // Met internet haalt hij altijd eerst de nieuwste bestanden op (en bewaart die);
 // zonder internet gebruikt hij de bewaarde versie. Zo komen aanpassingen vanzelf op je telefoon.
-const VERSION = 'gym-v11';
+const VERSION = 'gym-v12';
 const FILES = [
   './',
   './index.html',
@@ -11,6 +11,8 @@ const FILES = [
   './js/storage.js',
   './js/exercises.js',
   './js/exercise-tips.js',
+  './js/musclemap.js',
+  './js/photos.js',
   './js/util.js',
   './js/log.js',
   './js/settings.js',

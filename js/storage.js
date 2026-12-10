@@ -10,9 +10,10 @@ function defaults() {
     routines: [],         // eigen routines: { id, name, items: [{ exerciseId, sets }] }
     activeWorkout: null,  // de workout die nu bezig is (blijft bewaard als je de app sluit)
     customExercises: [],  // { id, name, muscle, std, bw }
-    settings: { bodyweight: 75, weekGoal: 3 },
+    settings: { bodyweight: 75, weekGoal: 3, waterGoal: 8 },
     weights: [],          // lichaamsgewicht: { date, kg }
     food: [],             // { id, date, name, amount, grams, kcal, protein, carbs, fat, foodKey }
+    water: {},            // glazen water (250 ml) per dag: { 'YYYY-MM-DD': 5 }
     myFoods: {},          // jouw producten: { [key]: { key, source, name, brand, per100, piece, count, lastUsed, lastAmount } }
     goals: { kcal: 2200, protein: 140 },
   };
