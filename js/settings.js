@@ -1,6 +1,6 @@
 // settings.js — lichaamsgewicht, back-up maken/terugzetten, alles wissen.
 import { getState, update, replaceAll, resetAll, today } from './storage.js';
-import { $, toast } from './util.js';
+import { $, toast, ask } from './util.js';
 
 export function renderSettings() {
   const st = getState();
@@ -47,17 +47,17 @@ export function renderSettings() {
     try {
       const data = JSON.parse(await file.text());
       if (!Array.isArray(data.sets)) throw new Error('geen geldige back-up');
-      if (!confirm('Dit vervangt al je huidige data. Doorgaan?')) return;
+      if (!(await ask('Dit vervangt al je huidige data. Doorgaan?'))) return;
       replaceAll(data);
       toast('Back-up teruggezet');
       renderSettings();
     } catch (err) {
-      alert('Importeren mislukt: ' + err.message);
+      toast('Importeren mislukt: ' + err.message);
     }
   });
 
-  $('#wipe').addEventListener('click', () => {
-    if (!confirm('Weet je het zeker? Alle trainingen en voeding worden gewist.')) return;
+  $('#wipe').addEventListener('click', async () => {
+    if (!(await ask('Weet je het zeker? Alle trainingen en voeding worden gewist.', 'Alles wissen'))) return;
     resetAll();
     toast('Alles gewist');
     renderSettings();

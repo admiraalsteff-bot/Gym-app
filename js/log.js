@@ -1,7 +1,7 @@
 // log.js — trainingen loggen: oefening, gewicht, herhalingen per set.
 import { getState, update, uid, today, formatDate } from './storage.js';
 import { MUSCLES, getExercises, findExercise, e1rm } from './exercises.js';
-import { esc, $, toast } from './util.js';
+import { esc, $, toast, ask } from './util.js';
 
 const view = () => $('#view-log');
 let selectedDate = today();
@@ -126,8 +126,8 @@ function renderDaySets() {
       </div>`).join('');
 
   el.querySelectorAll('[data-del]').forEach((btn) =>
-    btn.addEventListener('click', () => {
-      if (!confirm('Deze set verwijderen?')) return;
+    btn.addEventListener('click', async () => {
+      if (!(await ask('Deze set verwijderen?', 'Verwijderen'))) return;
       update((s) => { s.sets = s.sets.filter((x) => x.id !== btn.dataset.del); });
       renderDaySets();
     }));

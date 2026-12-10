@@ -26,5 +26,5 @@ show(location.hash.slice(1) || 'log');
 
 // Service worker = maakt de app installeerbaar en offline bruikbaar
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js');
+  navigator.serviceWorker.register('./sw.js').catch(() => {}); // kan geblokkeerd zijn in een preview
 }
