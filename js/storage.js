@@ -8,7 +8,8 @@ function defaults() {
     sets: [],             // { id, date: 'YYYY-MM-DD', exerciseId, weight, reps }
     customExercises: [],  // { id, name, muscle, std, bw }
     settings: { bodyweight: 75 },
-    food: [],             // { id, date, name, kcal, protein }
+    food: [],             // { id, date, name, amount, grams, kcal, protein, carbs, fat, foodKey }
+    myFoods: {},          // jouw producten: { [key]: { key, source, name, brand, per100, piece, count, lastUsed, lastAmount } }
     goals: { kcal: 2200, protein: 140 },
   };
 }

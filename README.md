@@ -8,6 +8,8 @@ Trainingen en voeding bijhouden op je telefoon. Werkt offline, alle data blijft 
 |---|---|---|
 | Taal | Gewone HTML, CSS en JavaScript (ES-modules) | Geen build-stap, geen framework om te leren. Bestand opslaan → browser verversen → klaar. |
 | Grafieken | [Chart.js 4](https://www.chartjs.org/) (lokaal in `vendor/`) | Heeft radar-, lijn- en staafgrafieken ingebouwd, goede documentatie, werkt met één `<script>`-regel en is touch-vriendelijk. |
+| Barcodes | Ingebouwde `BarcodeDetector` (Android) of [ZXing](https://github.com/zxing-js/library) (iPhone), lokaal in `vendor/` | Safari heeft geen ingebouwde barcodeherkenning; ZXing wordt alleen geladen als je de scanner opent. |
+| Voedingsdata | Ingebouwde basislijst + [Open Food Facts](https://world.openfoodfacts.org) | Gratis, geen account of API-sleutel nodig, veel Nederlandse supermarktproducten. |
 | Heatmap | Eigen HTML/CSS-grid | Een kalender is gewoon een raster met gekleurde vakjes, daar is geen bibliotheek voor nodig. |
 | Opslag | `localStorage` (één JSON-object) | Het simpelste dat er is. Een paar jaar trainingsdata past er ruim in. Export/import als back-up. |
 | PWA | `manifest.webmanifest` + `sw.js` | Het manifest maakt de app installeerbaar, de service worker maakt hem offline bruikbaar. |
@@ -22,7 +24,10 @@ js/storage.js         opslaan/laden van data
 js/exercises.js       oefeningenlijst + 1RM-berekening
 js/log.js             stap 1: sets loggen
 js/dashboard.js       stap 2: grafieken, tabellen, heatmap
-js/nutrition.js       stap 3: voeding
+js/nutrition.js       stap 3: voeding (zoeken, hoeveelheid kiezen, grafieken)
+js/food-search.js     zin ontleden + Open Food Facts-koppeling
+js/foods-db.js        ingebouwde basisproducten (offline)
+js/scanner.js         barcodescanner (camera)
 js/settings.js        lichaamsgewicht, back-up
 sw.js                 service worker (offline)
 vendor/chart.umd.min.js  Chart.js
@@ -57,6 +62,29 @@ Alternatieven: Netlify of Cloudflare Pages (map erin slepen).
 ## Iets aanpassen?
 
 Verhoog na een wijziging `VERSION` in `sw.js` (bv. `gym-v4`), anders blijft je telefoon de oude, opgeslagen versie tonen. Nieuwe JS-bestanden voeg je ook toe aan de `FILES`-lijst daar.
+
+## Hoe de koppeling met de voedingsdatabase werkt
+
+Je typt bijvoorbeeld `200 gram kipfilet`. Dan gebeurt dit:
+
+1. **Zin ontleden** (`parseInput` in `js/food-search.js`): de app haalt er hoeveelheid (`200`), eenheid (`gram`) en product (`kipfilet`) uit. Hij snapt ook `2 eieren`, `een banaan`, `1 el pindakaas` (15 g), `300 ml melk`, `2 sneetjes brood` en `kipfilet 150g`.
+2. **Direct lokaal zoeken**, zonder internet:
+   - *Mijn producten*: alles wat je eerder hebt toegevoegd, met de hoeveelheid van de vorige keer.
+   - *Basisproducten*: ruim 120 veelgegeten producten met gemiddelde waarden per 100 g en het gewicht van een stuk (1 ei = 55 g, 1 snee brood = 35 g). Zie `js/foods-db.js`.
+3. **Open Food Facts**: als je even stopt met typen (na 0,45 seconde) vraagt de app
+   `https://search.openfoodfacts.org/search?q=kipfilet&langs=nl&fields=…` op. Dat is de publieke zoekdienst van Open Food Facts, een gratis database met miljoenen supermarktproducten die door vrijwilligers wordt bijgehouden. Het antwoord is JSON met per product `nutriments` (kcal, eiwit, koolhydraten en vet per 100 g) en vaak een portiegrootte. Resultaten worden onthouden zolang de app openstaat, zodat dezelfde zoekopdracht niet twee keer verstuurd wordt.
+4. **Barcode**: de scanner leest de cijfers (EAN-13) en de app vraagt
+   `https://world.openfoodfacts.org/api/v2/product/<barcode>.json` op.
+5. **Rekenen**: gekozen hoeveelheid in gram / 100 × waarde per 100 g. Bij "stuks" wordt eerst omgerekend met het gewicht per stuk of portie.
+6. **Onthouden**: elk product dat je toevoegt komt in *Mijn producten* (in `localStorage`), met hoe vaak je het at. De 8 vaakst gegeten producten staan als snelknoppen onder het zoekveld.
+
+Goed om te weten:
+- Er is **geen account en geen API-sleutel** nodig. Er wordt niets van jou naar Open Food Facts gestuurd behalve de zoekterm of barcode.
+- Data van Open Food Facts valt onder de Open Database License (ODbL). Daarom staat er een bronvermelding onderaan de voedingspagina.
+- Open Food Facts wordt door vrijwilligers gevuld: controleer bij twijfel de waarden op de verpakking. Ontbreekt een product, dan kun je het handmatig invoeren, of zelf toevoegen op openfoodfacts.org.
+- **Offline** werken de basislijst en je eigen producten gewoon; zoeken in Open Food Facts en barcodes opzoeken niet.
+- De camera werkt alleen via **HTTPS** (dus op GitHub Pages wel, via `http://` op je netwerk niet). De eerste keer vraagt je telefoon om toestemming.
+- Waarom niet USDA FoodData Central? Die heeft een API-sleutel nodig (die je in een app op je telefoon niet geheim kunt houden), alleen Engelse namen en weinig Nederlandse merkproducten.
 
 ## Hoe de krachtscore (radar chart) werkt
 
