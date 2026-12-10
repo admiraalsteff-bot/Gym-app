@@ -110,7 +110,7 @@ Sets die je vóór deze versie hebt gelogd, verschijnen in de geschiedenis als "
 
 ## Spierkaart, water en voortgangsfoto's
 
-- **Spierkaart** (Voortgang → Overzicht): voor- en achterkant van een figuurtje. Elke spiergroep kleurt feller naarmate je er deze week (vanaf maandag) meer sets voor deed: 1–3, 4–7 of 8+ sets. Richtlijn: ongeveer 10 sets per spiergroep per week.
+- **Spierkaart** (Voortgang → Overzicht): anatomisch figuurtje (voor- en achterkant) met 18 spieren. Elke oefening heeft hoofdspieren (1 set) en hulpspieren (½ set), vastgelegd in `js/musclemap.js`. Hoe meer sets deze week (vanaf maandag), hoe feller de spier: 1–3, 4–7 of 8+. Tik op een spier voor het aantal sets.
 - **Water** (Voeding): tik op + of op een glas (250 ml). Het doel stel je in bij Voeding → Dagdoelen aanpassen.
 - **Voortgangsfoto's** (Profiel): worden verkleind en in IndexedDB (een database in de browser) op je telefoon bewaard, niet in de JSON-back-up. Tik op een foto en kies *Voor & na* om twee foto's naast elkaar te zien.
 

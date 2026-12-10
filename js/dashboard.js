@@ -2,7 +2,7 @@
 import { getState, today, toISODate, formatDate } from './storage.js';
 import { MUSCLES, findExercise, e1rm, round1 } from './exercises.js';
 import { esc, $, cssVar, tooltipStyle } from './util.js';
-import { muscleMap } from './musclemap.js';
+import { muscleMap, bindMuscleMap } from './musclemap.js';
 import { nf, haptic } from './ui.js';
 
 const charts = {}; // bewaar Chart.js-instanties zodat we ze kunnen opruimen bij opnieuw tekenen
@@ -64,18 +64,12 @@ export function renderDashboard() {
   renderPanel();
 }
 
-// Aantal sets per spiergroep vanaf maandag van deze week
-function weekMuscleSets(sets) {
+// Sets vanaf maandag van deze week
+function weekSets(sets) {
   const d = new Date();
   d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
   const monday = toISODate(d);
-  const counts = {};
-  for (const s of sets) {
-    if (s.date < monday) continue;
-    const m = findExercise(s.exerciseId).muscle;
-    counts[m] = (counts[m] || 0) + 1;
-  }
-  return counts;
+  return sets.filter((s) => s.date >= monday);
 }
 
 function renderPanel() {
@@ -103,9 +97,9 @@ function renderPanel() {
         <div><b>${streak} ${streak === 1 ? 'week' : 'weken'} op rij</b>
         <span>${streak ? 'Je hebt elke week getraind. Hou vol!' : 'Train deze week om een nieuwe reeks te starten.'}</span></div>
       </div>
-      <div class="card">
+      <div class="card" id="mm-card">
         <h3>Deze week getraind</h3>
-        ${muscleMap(weekMuscleSets(sets))}
+        ${muscleMap(weekSets(sets))}
       </div>
       <div class="tiles">
         <div class="tile hero"><span class="tile-value">${monthCount}</span><span class="tile-label">workouts deze maand</span></div>
@@ -123,6 +117,7 @@ function renderPanel() {
         <div class="chart-box square"><canvas id="radar" role="img" aria-label="Radar chart van krachtscore per spiergroep"></canvas></div>
         <details class="inline-details"><summary>Toon als tabel</summary><table id="radar-table"></table></details>
       </div>`;
+    bindMuscleMap($('#mm-card'), weekSets(sets));
     renderHeatmap();
     renderRadar();
   } else if (tab === 'oefeningen') {
