@@ -68,6 +68,7 @@ function previousSets(exerciseId) {
 
 // Stapgrootte voor "zwaarder": dumbbells per stuk 2 kg, lateral raise 1 kg, leg press 5 kg, rest 2,5 kg
 function increment(ex) {
+  if (ex.inc) return ex.inc;
   if (ex.id === 'lateral') return 1;
   if (/per (stuk|dumbbell)/.test(ex.name)) return 2;
   if (ex.id === 'legpress') return 5;
@@ -676,12 +677,12 @@ function openExercisePicker(opts = {}) {
 
   function draw() {
     const q = root.querySelector('#ex-search').value.trim().toLowerCase();
-    const all = getExercises().filter((e) => (filter === 'Alle' || e.muscle === filter) && (!q || e.name.toLowerCase().includes(q)));
+    const all = getExercises().filter((e) => (filter === 'Alle' || e.muscle === filter) && (!q || (e.name + ' ' + (e.alias || '')).toLowerCase().includes(q)));
     let html = '';
     const recent = recentExercises().filter((e) => all.some((a) => a.id === e.id));
     if (!q && recent.length) html += `<p class="sugg-head">Recent</p>` + recent.map(row).join('');
     for (const m of MUSCLES) {
-      const list = all.filter((e) => e.muscle === m);
+      const list = all.filter((e) => e.muscle === m).sort((a, b) => a.name.localeCompare(b.name, 'nl'));
       if (list.length) html += `<p class="sugg-head">${m}</p>` + list.map(row).join('');
     }
     root.querySelector('#ex-list').innerHTML = html || '<p class="sugg-status">Geen oefening gevonden. Maak hem hieronder aan.</p>';
