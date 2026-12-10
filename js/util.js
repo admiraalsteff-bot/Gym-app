@@ -34,3 +34,35 @@ export function ask(message, okLabel = 'Ja, doorgaan') {
     dlg.showModal();
   });
 }
+
+// Eén keer de stijl voor alle grafieken instellen: Inter, grijze labels, subtiel raster
+export function setupCharts() {
+  if (!window.Chart) return;
+  Chart.defaults.font.family = '"Inter", system-ui, sans-serif';
+  Chart.defaults.font.size = 11;
+  Chart.defaults.color = cssVar('--text-3');
+  Chart.defaults.borderColor = cssVar('--grid');
+  Chart.defaults.animation.duration = 700;
+  Chart.defaults.animation.easing = 'easeOutQuart';
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) Chart.defaults.animation = false;
+}
+
+// Gedeelde tooltip-stijl
+export function tooltipStyle() {
+  return {
+    backgroundColor: cssVar('--tooltip'),
+    titleColor: cssVar('--text'),
+    bodyColor: cssVar('--text'),
+    titleFont: { weight: '600' },
+    padding: 12,
+    cornerRadius: 12,
+    boxPadding: 4,
+    caretSize: 0,
+  };
+}
+
+// "Woensdag 10 december"
+export function longToday() {
+  const s = new Date().toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}

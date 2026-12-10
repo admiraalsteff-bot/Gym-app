@@ -1,6 +1,6 @@
 // sw.js — service worker: bewaart de app-bestanden zodat hij offline werkt.
 // Verander VERSION als je bestanden aanpast, dan haalt de telefoon de nieuwe versie op.
-const VERSION = 'gym-v4';
+const VERSION = 'gym-v5';
 const FILES = [
   './',
   './index.html',
@@ -27,13 +27,31 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => !k.startsWith(VERSION)).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
 
-// Eerst uit de cache, anders van het netwerk
+// Lettertype (Google Fonts): na de eerste keer bewaren, zodat het ook offline werkt
+const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
+
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
+  const url = new URL(e.request.url);
+
+  if (FONT_HOSTS.includes(url.hostname)) {
+    e.respondWith(
+      caches.open(VERSION + '-fonts').then(async (cache) => {
+        const hit = await cache.match(e.request);
+        if (hit) return hit;
+        const res = await fetch(e.request);
+        if (res.ok || res.type === 'opaque') cache.put(e.request, res.clone());
+        return res;
+      })
+    );
+    return;
+  }
+
+  // Eigen bestanden: eerst uit de cache, anders van het netwerk
   e.respondWith(caches.match(e.request, { ignoreSearch: true }).then((hit) => hit || fetch(e.request)));
 });

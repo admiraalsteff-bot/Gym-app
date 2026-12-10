@@ -1,7 +1,7 @@
 // dashboard.js — radar chart, lijngrafiek per oefening, tabellen en kalender-heatmap.
 import { getState, today, toISODate, formatDate } from './storage.js';
 import { MUSCLES, findExercise, e1rm, round1 } from './exercises.js';
-import { esc, $, cssVar } from './util.js';
+import { esc, $, cssVar, tooltipStyle } from './util.js';
 
 const charts = {}; // bewaar Chart.js-instanties zodat we ze kunnen opruimen bij opnieuw tekenen
 let selectedExercise = null;
@@ -12,28 +12,15 @@ function destroy(name) {
 }
 
 function chartTheme() {
-  Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
-  Chart.defaults.color = cssVar('--text-2');
-  Chart.defaults.borderColor = cssVar('--grid');
-  return { s1: cssVar('--series-1'), s2: cssVar('--series-2'), text: cssVar('--text'), surface: cssVar('--surface') };
+  return { s1: cssVar('--series-1'), s2: cssVar('--series-2'), text: cssVar('--text'), text2: cssVar('--text-2'), surface: cssVar('--surface'), grid: cssVar('--grid') };
 }
-
-const tooltipStyle = () => ({
-  backgroundColor: cssVar('--text'),
-  titleColor: cssVar('--surface'),
-  bodyColor: cssVar('--surface'),
-  padding: 10,
-  cornerRadius: 8,
-  displayColors: true,
-  boxPadding: 4,
-});
 
 export function renderDashboard() {
   const { sets } = getState();
   const v = $('#view-dashboard');
 
   if (!sets.length) {
-    v.innerHTML = `<h1>Dashboard</h1><p class="empty">Nog geen trainingen gelogd.<br>Log je eerste set bij <a href="#log">Loggen</a>.</p>`;
+    v.innerHTML = `<p class="eyebrow">Jouw progressie</p><h1>Voortgang</h1><p class="empty">Nog geen trainingen gelogd.<br>Log je eerste set bij <a href="#training">Training</a>.</p>`;
     return;
   }
 
@@ -46,9 +33,10 @@ export function renderDashboard() {
   const monthDays = [...days].filter((d) => d.startsWith(monthPrefix)).length;
 
   v.innerHTML = `
-    <h1>Dashboard</h1>
+    <p class="eyebrow">Jouw progressie</p>
+    <h1>Voortgang</h1>
     <div class="tiles">
-      <div class="tile"><span class="tile-value">${monthDays}</span><span class="tile-label">trainingen deze maand</span></div>
+      <div class="tile hero"><span class="tile-value">${monthDays}</span><span class="tile-label">trainingen deze maand</span></div>
       <div class="tile"><span class="tile-value">${days.size}</span><span class="tile-label">trainingen totaal</span></div>
       <div class="tile"><span class="tile-value">${sets.length}</span><span class="tile-label">sets totaal</span></div>
     </div>
@@ -122,13 +110,13 @@ function renderRadar() {
         label: 'Krachtscore',
         data: MUSCLES.map((m) => Math.round(scores[m].score)),
         borderColor: t.s1,
-        backgroundColor: t.s1 + '33',
-        borderWidth: 2,
+        backgroundColor: t.s1 + '26',
+        borderWidth: 1.5,
         pointBackgroundColor: t.s1,
         pointBorderColor: t.surface,
         pointBorderWidth: 2,
-        pointRadius: 5,
-        pointHoverRadius: 7,
+        pointRadius: 4,
+        pointHoverRadius: 6,
         pointHitRadius: 18,
       }],
     },
@@ -138,10 +126,10 @@ function renderRadar() {
         r: {
           min: 0,
           max: 150,
-          ticks: { stepSize: 50, backdropColor: 'transparent', font: { size: 10 } },
-          pointLabels: { color: t.text, font: { size: 13, weight: '600' } },
-          grid: { color: cssVar('--grid') },
-          angleLines: { color: cssVar('--grid') },
+          ticks: { stepSize: 50, backdropColor: 'transparent', font: { size: 9 }, color: cssVar('--text-3') },
+          pointLabels: { color: t.text2, font: { size: 12, weight: '600' } },
+          grid: { color: t.grid },
+          angleLines: { color: t.grid },
         },
       },
       plugins: {
@@ -192,14 +180,19 @@ function renderExercise() {
   const t = chartTheme();
   const sessions = sessionsFor(selectedExercise);
   const fmt = (ms) => new Date(ms).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' });
-  const point = { pointRadius: 4, pointHoverRadius: 6, pointHitRadius: 14, pointBorderColor: t.surface, pointBorderWidth: 2, borderWidth: 2, tension: 0.25 };
+  const point = { pointRadius: 3, pointHoverRadius: 6, pointHitRadius: 16, pointBorderColor: t.surface, pointBorderWidth: 2, borderWidth: 2, tension: 0.35 };
 
   destroy('line');
   charts.line = new Chart($('#line'), {
     type: 'line',
     data: {
       datasets: [
-        { label: 'Geschat 1RM', data: sessions.map((s) => ({ x: dateToTime(s.date), y: s.best1rm })), borderColor: t.s1, backgroundColor: t.s1, ...point },
+        {
+          label: 'Geschat 1RM', data: sessions.map((s) => ({ x: dateToTime(s.date), y: s.best1rm })),
+          borderColor: t.s1, backgroundColor: t.s1, ...point,
+          // zachte gloed onder de accentlijn
+          fill: { target: 'start', above: 'rgba(198, 244, 50, 0.05)' },
+        },
         { label: 'Zwaarste set', data: sessions.map((s) => ({ x: dateToTime(s.date), y: s.top })), borderColor: t.s2, backgroundColor: t.s2, ...point },
       ],
     },
@@ -211,15 +204,16 @@ function renderExercise() {
           type: 'linear',
           ticks: { callback: fmt, maxTicksLimit: 5, maxRotation: 0 },
           grid: { display: false },
+          border: { display: false },
           // één punt? Geef de as wat ruimte
           // as precies van eerste tot laatste training (bij één training: een paar dagen ruimte)
           min: dateToTime(sessions[0].date) - (sessions.length === 1 ? 864e5 * 3 : 0),
           max: dateToTime(sessions.at(-1).date) + (sessions.length === 1 ? 864e5 * 3 : 0),
         },
-        y: { beginAtZero: false, title: { display: true, text: 'kg' }, ticks: { maxTicksLimit: 6 } },
+        y: { beginAtZero: false, grace: '10%', border: { display: false }, ticks: { maxTicksLimit: 5, callback: (v) => `${v} kg` } },
       },
       plugins: {
-        legend: { position: 'top', align: 'start', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8, color: t.text } },
+        legend: { position: 'top', align: 'start', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 7, boxHeight: 7, padding: 16, color: t.text2, font: { size: 12, weight: '500' } } },
         tooltip: { ...tooltipStyle(), callbacks: { title: (items) => fmt(items[0].parsed.x), label: (c) => ` ${c.dataset.label}: ${c.parsed.y} kg` } },
       },
     },

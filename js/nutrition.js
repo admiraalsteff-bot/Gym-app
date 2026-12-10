@@ -1,6 +1,6 @@
 // nutrition.js — calorieën en eiwitten per dag, met dagdoel en grafieken.
 import { getState, update, uid, today, toISODate, formatDate } from './storage.js';
-import { esc, $, toast, cssVar } from './util.js';
+import { esc, $, toast, cssVar, tooltipStyle, longToday } from './util.js';
 
 const charts = {};
 let selectedDate = today();
@@ -9,9 +9,10 @@ let range = 14; // dagen in de grafieken
 export function renderNutrition() {
   const { goals } = getState();
   $('#view-food').innerHTML = `
+    <p class="eyebrow">${longToday()}</p>
     <h1>Voeding</h1>
-    <label>Datum <input type="date" id="food-date" value="${selectedDate}" max="${today()}"></label>
     <div id="food-progress" class="tiles two"></div>
+    <label>Datum <input type="date" id="food-date" value="${selectedDate}" max="${today()}"></label>
 
     <form id="food-form" class="card">
       <label>Wat heb je gegeten? <input id="food-name" required maxlength="60" placeholder="bv. Kwark met banaan" autocomplete="off"></label>
@@ -75,10 +76,10 @@ function renderDay() {
   const tile = (label, val, goal, unit) => {
     const pct = Math.min(100, (val / goal) * 100);
     const left = goal - val;
-    return `<div class="tile">
+    return `<div class="tile${left <= 0 ? ' hero' : ''}">
       <span class="tile-label">${label}</span>
       <span class="tile-value">${val}<small> / ${goal} ${unit}</small></span>
-      <div class="bar" role="progressbar" aria-valuenow="${val}" aria-valuemax="${goal}"><div style="width:${pct}%"></div></div>
+      <div class="bar" role="progressbar" aria-valuenow="${val}" aria-valuemax="${goal}"><div style="--w:${pct}%"></div></div>
       <span class="tile-label">${left > 0 ? `nog ${Math.round(left * 10) / 10} ${unit}` : `doel gehaald ✓${left < 0 ? ` (+${Math.round(-left * 10) / 10})` : ''}`}</span>
     </div>`;
   };
@@ -88,7 +89,7 @@ function renderDay() {
     ? `<div class="card"><h3>${formatDate(selectedDate, { weekday: 'long', day: 'numeric', month: 'long' })}</h3>
         <table><thead><tr><th>Item</th><th class="num">kcal</th><th class="num">eiwit</th><th></th></tr></thead><tbody>
         ${t.items.map((f) => `<tr><td>${esc(f.name)}</td><td class="num">${f.kcal}</td><td class="num">${f.protein} g</td>
-          <td><button class="icon" data-del="${f.id}" aria-label="Verwijderen">✕</button></td></tr>`).join('')}
+          <td><button class="icon" data-del="${f.id}" aria-label="Verwijderen"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></td></tr>`).join('')}
         </tbody></table></div>`
     : `<p class="empty">Nog niets gelogd op ${formatDate(selectedDate)}.</p>`;
 
@@ -168,9 +169,6 @@ function renderCharts() {
   const totals = days.map(dayTotals);
   const labels = days.map((d) => formatDate(d, { day: 'numeric', month: 'short' }));
 
-  Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
-  Chart.defaults.color = cssVar('--text-2');
-  Chart.defaults.borderColor = cssVar('--grid');
 
   drawBar('kcal', labels, totals.map((t) => t.kcal), goals.kcal, 'kcal', cssVar('--series-1'));
   drawBar('protein', labels, totals.map((t) => t.protein), goals.protein, 'g', cssVar('--series-1'));
@@ -198,10 +196,11 @@ function drawBar(name, labels, values, goal, unit, color) {
           label: name === 'kcal' ? 'Calorieën' : 'Eiwit',
           data: values,
           backgroundColor: color,
-          borderRadius: { topLeft: 4, topRight: 4 },
+          borderRadius: { topLeft: 6, topRight: 6 },
           borderSkipped: 'start',
           pointStyle: 'rect',
-          maxBarThickness: 28,
+          maxBarThickness: 22,
+          hoverBackgroundColor: '#d4fb52',
           categoryPercentage: 0.85,
           barPercentage: 0.9,
           order: 2,
@@ -211,8 +210,8 @@ function drawBar(name, labels, values, goal, unit, color) {
           label: `Doel (${goal} ${unit})`,
           data: labels.map(() => goal),
           borderColor: cssVar('--text-2'),
-          borderDash: [5, 4],
-          borderWidth: 1.5,
+          borderDash: [4, 4],
+          borderWidth: 1,
           pointStyle: 'line',
           pointRadius: 0,
           pointHitRadius: 0,
@@ -224,14 +223,13 @@ function drawBar(name, labels, values, goal, unit, color) {
       maintainAspectRatio: false,
       interaction: { mode: 'index', intersect: false },
       scales: {
-        x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 7 } },
-        y: { beginAtZero: true, suggestedMax: goal * 1.15, title: { display: true, text: unit }, ticks: { maxTicksLimit: 6 } },
+        x: { grid: { display: false }, border: { display: false }, ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 7 } },
+        y: { beginAtZero: true, suggestedMax: goal * 1.15, border: { display: false }, ticks: { maxTicksLimit: 5, callback: (v) => `${v.toLocaleString('nl-NL')} ${unit}` } },
       },
       plugins: {
-        legend: { position: 'top', align: 'start', labels: { usePointStyle: true, boxWidth: 14, boxHeight: 8, color: cssVar('--text'), sort: (a, b) => a.datasetIndex - b.datasetIndex } },
+        legend: { position: 'top', align: 'start', labels: { usePointStyle: true, boxWidth: 14, boxHeight: 7, padding: 16, color: cssVar('--text-2'), font: { size: 12, weight: '500' }, sort: (a, b) => a.datasetIndex - b.datasetIndex } },
         tooltip: {
-          backgroundColor: cssVar('--text'), titleColor: cssVar('--surface'), bodyColor: cssVar('--surface'),
-          padding: 10, cornerRadius: 8,
+          ...tooltipStyle(),
           filter: (item) => item.datasetIndex === 0,
           callbacks: { label: (c) => ` ${c.parsed.y} ${unit} (doel ${goal})` },
         },

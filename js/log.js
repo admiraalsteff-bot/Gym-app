@@ -1,7 +1,7 @@
 // log.js — trainingen loggen: oefening, gewicht, herhalingen per set.
 import { getState, update, uid, today, formatDate } from './storage.js';
 import { MUSCLES, getExercises, findExercise, e1rm } from './exercises.js';
-import { esc, $, toast, ask } from './util.js';
+import { esc, $, toast, ask, longToday } from './util.js';
 
 const view = () => $('#view-log');
 let selectedDate = today();
@@ -15,12 +15,14 @@ export function renderLog() {
   }).join('');
 
   view().innerHTML = `
-    <h1>Training loggen</h1>
+    <p class="eyebrow">${longToday()}</p>
+    <h1>Training</h1>
+    <div id="day-stats" class="tiles"></div>
     <form id="set-form" class="card">
       <label>Datum <input type="date" id="log-date" value="${selectedDate}" max="${today()}"></label>
       <label>Oefening <select id="log-exercise">${options}</select></label>
       <p id="last-time" class="hint"></p>
-      <div class="row">
+      <div class="row big-input">
         <label>Gewicht (kg) <input type="number" id="log-weight" inputmode="decimal" step="0.5" min="0" required></label>
         <label>Herhalingen <input type="number" id="log-reps" inputmode="numeric" step="1" min="1" required></label>
       </div>
@@ -33,7 +35,7 @@ export function renderLog() {
       <form id="ex-form">
         <label>Naam <input id="ex-name" required maxlength="50"></label>
         <label>Spiergroep <select id="ex-muscle">${MUSCLES.map((m) => `<option>${m}</option>`).join('')}</select></label>
-        <button type="submit">Oefening opslaan</button>
+        <button type="submit" class="primary">Oefening opslaan</button>
       </form>
     </details>`;
 
@@ -102,6 +104,12 @@ function addExercise(e) {
 function renderDaySets() {
   const sets = getState().sets.filter((s) => s.date === selectedDate);
   const el = $('#day-sets');
+  const volume = sets.reduce((sum, s) => sum + s.weight * s.reps, 0);
+  const label = selectedDate === today() ? 'vandaag' : formatDate(selectedDate, { day: 'numeric', month: 'short' });
+  $('#day-stats').innerHTML = `
+    <div class="tile hero"><span class="tile-value">${sets.length}</span><span class="tile-label">sets ${label}</span></div>
+    <div class="tile"><span class="tile-value">${new Set(sets.map((s) => s.exerciseId)).size}</span><span class="tile-label">oefeningen</span></div>
+    <div class="tile"><span class="tile-value">${volume >= 1000 ? (volume / 1000).toFixed(1).replace('.', ',') + '<small>t</small>' : Math.round(volume) + '<small>kg</small>'}</span><span class="tile-label">volume</span></div>`;
   if (!sets.length) {
     el.innerHTML = `<p class="empty">Nog geen sets op ${formatDate(selectedDate)}.</p>`;
     return;
@@ -117,10 +125,10 @@ function renderDaySets() {
       <div class="card">
         <h3>${esc(findExercise(exId).name)}</h3>
         <table class="sets">
-          <thead><tr><th>Set</th><th>Gewicht</th><th>Herh.</th><th></th></tr></thead>
+          <thead><tr><th>Set</th><th>Gewicht</th><th>Herhalingen</th><th></th></tr></thead>
           <tbody>${list.map((s, i) => `
             <tr><td>${i + 1}</td><td>${s.weight} kg</td><td>${s.reps}</td>
-            <td><button class="icon" data-del="${s.id}" aria-label="Set verwijderen">✕</button></td></tr>`).join('')}
+            <td><button class="icon" data-del="${s.id}" aria-label="Set verwijderen"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></td></tr>`).join('')}
           </tbody>
         </table>
       </div>`).join('');
