@@ -98,6 +98,13 @@ Goed om te weten:
 
 Sets die je vóór deze versie hebt gelogd, verschijnen in de geschiedenis als "Training" per dag.
 
+## Slimme suggesties, uitleg en weekdoel
+
+- **Suggestie per oefening** (dubbele progressie): haalde je vorige keer bij je zwaarste sets 12 herhalingen, dan stelt de app voor om het gewicht te verhogen (meestal +2,5 kg, dumbbells +2 kg, leg press +5 kg) en weer bij 8 te beginnen. Anders is het doel: hetzelfde gewicht, 1 herhaling meer per set. De suggestie staat ook alvast grijs in de invulvakjes; tik op het vinkje om hem over te nemen.
+- **ⓘ-knop** bij een oefening: welke spieren het traint en de belangrijkste techniekpunten (`js/exercise-tips.js`).
+- **Weekdoel**: de ring op het Training-scherm telt je workouts van maandag t/m zondag. Het doel (1–7× per week) stel je in bij Profiel.
+- **Lichaamsgewicht**: sla bij Profiel af en toe je gewicht op (één meting per dag). Je ziet een grafiek en de verandering van de afgelopen 30 dagen. Het laatste gewicht wordt gebruikt voor de krachtscore.
+
 ## Hoe je dagdoelen berekend worden
 
 Bij het welkomstscherm (of Profiel → Doelen berekenen):

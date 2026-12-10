@@ -1,12 +1,56 @@
 // settings.js — lichaamsgewicht, back-up maken/terugzetten, alles wissen.
-import { getState, update, replaceAll, resetAll, today } from './storage.js';
-import { $, toast, ask } from './util.js';
-import { nf, parseNum } from './ui.js';
+import { getState, update, replaceAll, resetAll, today, logWeight, formatDate, toISODate } from './storage.js';
+import { $, toast, ask, cssVar, tooltipStyle } from './util.js';
+import { nf, parseNum, haptic } from './ui.js';
+
+let weightChart = null;
+
+// Verandering t.o.v. de meting van ~30 dagen geleden (of de oudste als er nog geen 30 dagen zijn)
+function weightTrend(weights) {
+  if (weights.length < 2) return null;
+  const last = weights.at(-1);
+  const cut = new Date(); cut.setDate(cut.getDate() - 30);
+  const iso = toISODate(cut);
+  const base = [...weights].reverse().find((w) => w.date <= iso) || weights[0];
+  if (base === last) return null;
+  return { diff: last.kg - base.kg, since: base.date };
+}
+
+function drawWeightChart(weights) {
+  weightChart?.destroy();
+  weightChart = null;
+  const canvas = $('#bw-chart');
+  if (!canvas || !window.Chart || weights.length < 2) return;
+  const t = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).getTime(); };
+  const fmt = (v) => new Date(v).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' });
+  const accent = cssVar('--series-1');
+  weightChart = new Chart(canvas, {
+    type: 'line',
+    data: { datasets: [{
+      label: 'Gewicht', data: weights.map((w) => ({ x: t(w.date), y: w.kg })),
+      borderColor: accent, backgroundColor: accent, borderWidth: 2, tension: 0.35,
+      pointRadius: weights.length > 20 ? 0 : 3, pointHoverRadius: 5, pointHitRadius: 16,
+      pointBorderColor: cssVar('--surface'), pointBorderWidth: 2,
+      fill: { target: 'start', above: 'rgba(198, 244, 50, 0.05)' },
+    }] },
+    options: {
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      scales: {
+        x: { type: 'linear', min: t(weights[0].date), max: t(weights.at(-1).date), grid: { display: false }, border: { display: false }, ticks: { callback: fmt, maxTicksLimit: 4, maxRotation: 0 } },
+        y: { grace: '15%', border: { display: false }, ticks: { maxTicksLimit: 4, callback: (v) => `${nf(v)} kg` } },
+      },
+      plugins: { legend: { display: false }, tooltip: { ...tooltipStyle(), callbacks: { title: (i) => fmt(i[0].parsed.x), label: (c) => ` ${nf(c.parsed.y)} kg` } } },
+    },
+  });
+}
 import { fullGoals } from './nutrition.js';
 import { openOnboarding } from './onboarding.js';
 
 export function renderSettings() {
   const st = getState();
+  const weights = st.weights ?? [];
+  const trend = weightTrend(weights);
   $('#view-settings').innerHTML = `
     <p class="eyebrow">Jij en je data</p>
     <h1>Profiel</h1>
@@ -25,13 +69,32 @@ export function renderSettings() {
       </div>
       <button type="button" id="calc-goals" class="primary">Doelen berekenen</button>
     </div>
-    <form id="bw-form" class="card">
-      <label>Lichaamsgewicht (kg)
-        <input id="bw" inputmode="decimal" value="${nf(st.settings.bodyweight)}">
-      </label>
-      <p class="hint">Gebruikt voor de krachtscore in de radar chart en voor oefeningen met je eigen lichaamsgewicht.</p>
-      <button type="submit">Opslaan</button>
-    </form>
+    <div class="card bw-card">
+      <div class="bw-head">
+        <div>
+          <h3>Lichaamsgewicht</h3>
+          <div class="bw-now">${nf(st.settings.bodyweight)}<small>kg</small></div>
+          ${trend ? `<span class="bw-trend ${trend.diff > 0 ? 'up' : trend.diff < 0 ? 'down' : ''}">${trend.diff > 0 ? '+' : ''}${nf(trend.diff).replace('-', '−')} kg sinds ${formatDate(trend.since, { day: 'numeric', month: 'short' })}</span>` : `<span class="bw-trend">Weeg jezelf af en toe voor een grafiek</span>`}
+        </div>
+      </div>
+      ${weights.length >= 2 ? '<div class="chart-box bw-chart"><canvas id="bw-chart" aria-label="Lichaamsgewicht over tijd"></canvas></div>' : ''}
+      <form id="bw-form" class="bw-form">
+        <input id="bw" inputmode="decimal" aria-label="Gewicht vandaag in kg" placeholder="kg vandaag">
+        <button type="submit" class="primary">Opslaan</button>
+      </form>
+      <p class="hint">Gebruikt voor de krachtscore in de radar chart en voor oefeningen met je eigen lichaamsgewicht. Eén meting per dag; opnieuw opslaan overschrijft die van vandaag.</p>
+    </div>
+    <div class="card goal-week">
+      <div>
+        <h3>Weekdoel</h3>
+        <p class="hint">Hoe vaak per week wil je trainen?</p>
+      </div>
+      <div class="wg-stepper" role="group" aria-label="Trainingen per week">
+        <button type="button" data-wg="-1" aria-label="Minder">−</button>
+        <output id="wg">${st.settings.weekGoal ?? 3}×</output>
+        <button type="button" data-wg="1" aria-label="Meer">+</button>
+      </div>
+    </div>
     <div class="card">
       <h3>Back-up</h3>
       <p class="hint">Je data staat alleen op dit toestel. Maak af en toe een back-up, bijvoorbeeld naar je cloudopslag.</p>
@@ -50,10 +113,21 @@ export function renderSettings() {
     e.preventDefault();
     const v = parseNum($('#bw').value);
     if (!(v >= 30 && v <= 250)) { toast('Vul een gewicht tussen 30 en 250 kg in'); return; }
-    update((s) => { s.settings.bodyweight = v; });
-    toast('Opgeslagen');
+    logWeight(v);
+    haptic(15);
+    toast('Gewicht opgeslagen');
     renderSettings();
   });
+
+  drawWeightChart(weights);
+
+  document.querySelectorAll('[data-wg]').forEach((b) => b.addEventListener('click', () => {
+    let g = (getState().settings.weekGoal ?? 3) + Number(b.dataset.wg);
+    g = Math.min(7, Math.max(1, g));
+    update((s) => { s.settings.weekGoal = g; });
+    haptic(8);
+    $('#wg').textContent = `${g}×`;
+  }));
 
   $('#calc-goals').addEventListener('click', () => openOnboarding({ onDone: renderSettings }));
 

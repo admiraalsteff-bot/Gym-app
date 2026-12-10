@@ -8,7 +8,7 @@
 //  3. Doel: afvallen −450 kcal, op gewicht 0, spieren opbouwen +250 kcal
 //  4. Eiwit: 2,0 g/kg (afvallen en spieropbouw) of 1,8 g/kg (op gewicht)
 //  5. Vet 25% van de calorieën, de rest koolhydraten
-import { getState, update } from './storage.js';
+import { getState, update, logWeight } from './storage.js';
 import { esc, toast } from './util.js';
 import { nf, parseNum, haptic, openSheet } from './ui.js';
 
@@ -110,6 +110,7 @@ export function openOnboarding({ first = false, onDone } = {}) {
       s.settings.onboarded = true;
       s.goals = { kcal: g.kcal, protein: g.protein, carbs: g.carbs, fat: g.fat };
     });
+    logWeight(p.weight);
     sheet.close();
     toast('Doelen opgeslagen');
     onDone?.();

@@ -10,7 +10,8 @@ function defaults() {
     routines: [],         // eigen routines: { id, name, items: [{ exerciseId, sets }] }
     activeWorkout: null,  // de workout die nu bezig is (blijft bewaard als je de app sluit)
     customExercises: [],  // { id, name, muscle, std, bw }
-    settings: { bodyweight: 75 },
+    settings: { bodyweight: 75, weekGoal: 3 },
+    weights: [],          // lichaamsgewicht: { date, kg }
     food: [],             // { id, date, name, amount, grams, kcal, protein, carbs, fat, foodKey }
     myFoods: {},          // jouw producten: { [key]: { key, source, name, brand, per100, piece, count, lastUsed, lastAmount } }
     goals: { kcal: 2200, protein: 140 },
@@ -43,6 +44,18 @@ export function update(fn) {
 export function replaceAll(obj) {
   state = { ...defaults(), ...obj };
   localStorage.setItem(KEY, JSON.stringify(state));
+}
+
+// Lichaamsgewicht vastleggen (één meting per dag; ook als "huidig gewicht" gebruikt)
+export function logWeight(kg, date = today()) {
+  update((s) => {
+    s.weights ??= [];
+    s.weights = s.weights.filter((w) => w.date !== date);
+    s.weights.push({ date, kg });
+    s.weights.sort((a, b) => a.date.localeCompare(b.date));
+    const latest = s.weights.at(-1);
+    s.settings.bodyweight = latest.kg;
+  });
 }
 
 export function resetAll() {

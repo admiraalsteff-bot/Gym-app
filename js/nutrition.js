@@ -6,7 +6,7 @@ import {
   toGrams, macrosFor, defaultAmount, amountLabel, round1,
 } from './food-search.js';
 import { scanBarcode } from './scanner.js';
-import { nf, haptic, weekStrip, enableSwipe, swipeRow } from './ui.js';
+import { nf, haptic, weekStrip, enableSwipe, swipeRow, ring, animateRings } from './ui.js';
 
 export const MEALS = [
   { id: 'ontbijt', label: 'Ontbijt' },
@@ -414,17 +414,6 @@ function dayTotals(date) {
   return { items, kcal: Math.round(sum('kcal')), protein: sum('protein'), carbs: sum('carbs'), fat: sum('fat') };
 }
 
-function ring(pct, size, stroke, cls = '') {
-  const r = (size - stroke) / 2;
-  const c = 2 * Math.PI * r;
-  const p = Math.max(0, Math.min(1, pct));
-  return `<svg class="ring ${cls}" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">
-    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" stroke-width="${stroke}" class="ring-track"/>
-    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" stroke-width="${stroke}" class="ring-fill"
-      stroke-dasharray="${c}" stroke-dashoffset="${c}" data-offset="${c * (1 - p)}" transform="rotate(-90 ${size / 2} ${size / 2})"/>
-  </svg>`;
-}
-
 function renderDay() {
   const g = fullGoals();
   const t = dayTotals(selectedDate);
@@ -451,8 +440,7 @@ function renderDay() {
       ${macro('vet', t.fat, g.fat)}
     </div>`;
   // ringen vloeiend laten vollopen
-  requestAnimationFrame(() => requestAnimationFrame(() =>
-    document.querySelectorAll('#food-ring .ring-fill').forEach((c) => { c.style.strokeDashoffset = c.dataset.offset; })));
+  animateRings($('#food-ring'));
 
   // Per maaltijd
   const byMeal = Object.fromEntries(MEALS.map((m) => [m.id, []]));

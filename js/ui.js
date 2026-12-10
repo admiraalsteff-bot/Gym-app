@@ -167,3 +167,45 @@ export function openSheet(html, className = '') {
   dlg.showModal();
   return { el: dlg, close };
 }
+
+/* ---------- Voortgangsring (SVG) ---------- */
+export function ring(pct, size, stroke, cls = '') {
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  const p = Math.max(0, Math.min(1, pct || 0));
+  return `<svg class="ring ${cls}" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">
+    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" stroke-width="${stroke}" class="ring-track"/>
+    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" stroke-width="${stroke}" class="ring-fill"
+      stroke-dasharray="${c}" stroke-dashoffset="${c}" data-offset="${c * (1 - p)}" transform="rotate(-90 ${size / 2} ${size / 2})"/>
+  </svg>`;
+}
+
+// Laat ringen vloeiend vollopen nadat ze in beeld zijn gezet
+export function animateRings(root) {
+  requestAnimationFrame(() => requestAnimationFrame(() =>
+    root.querySelectorAll('.ring-fill').forEach((c) => { c.style.strokeDashoffset = c.dataset.offset; })));
+}
+
+/* ---------- Confetti ---------- */
+export function confetti() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const box = document.createElement('div');
+  box.className = 'confetti';
+  box.setAttribute('aria-hidden', 'true');
+  const colors = ['#c6f432', '#f2f2f3', '#8e8e94', '#93bf2b'];
+  for (let i = 0; i < 60; i++) {
+    const p = document.createElement('i');
+    p.style.left = Math.random() * 100 + '%';
+    p.style.background = colors[i % colors.length];
+    p.style.setProperty('--x', (Math.random() * 160 - 80) + 'px');
+    p.style.setProperty('--r', (Math.random() * 720 - 360) + 'deg');
+    p.style.animationDelay = Math.random() * 0.4 + 's';
+    p.style.animationDuration = 1.8 + Math.random() * 1.2 + 's';
+    if (i % 3 === 0) p.style.borderRadius = '50%';
+    box.append(p);
+  }
+  document.body.append(box);
+  // Als popover komt het in de 'top layer', dus ook boven een open venster (zoals de samenvatting)
+  if (box.showPopover) { box.popover = 'manual'; box.showPopover(); }
+  setTimeout(() => box.remove(), 3600);
+}

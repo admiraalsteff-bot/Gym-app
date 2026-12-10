@@ -9,7 +9,8 @@
 import { getState, update, uid, toISODate, formatDate } from './storage.js';
 import { MUSCLES, getExercises, findExercise, e1rm } from './exercises.js';
 import { esc, $, toast, ask, longToday } from './util.js';
-import { nf, parseNum, haptic, enableSwipe, swipeRow, openSheet } from './ui.js';
+import { nf, parseNum, haptic, enableSwipe, swipeRow, openSheet, ring, animateRings, confetti } from './ui.js';
+import { TIPS, GENERAL_TIP } from './exercise-tips.js';
 
 const view = () => $('#view-log');
 let ticker = null;
@@ -20,6 +21,8 @@ const ICON = {
   dots: '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>',
   play: '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>',
   clock: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  info: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.01"/></svg>',
+  up: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>',
   dumbbell: '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/></svg>',
 };
 
@@ -61,6 +64,41 @@ function previousSets(exerciseId) {
   const last = all.at(-1);
   const key = last.workoutId || last.date;
   return all.filter((s) => (s.workoutId || s.date) === key);
+}
+
+// Stapgrootte voor "zwaarder": dumbbells per stuk 2 kg, lateral raise 1 kg, leg press 5 kg, rest 2,5 kg
+function increment(ex) {
+  if (ex.id === 'lateral') return 1;
+  if (/per (stuk|dumbbell)/.test(ex.name)) return 2;
+  if (ex.id === 'legpress') return 5;
+  return 2.5;
+}
+
+// Wat moet je vandaag proberen? "Dubbele progressie":
+//  - haalde je bij je zwaarste sets 12 herhalingen → gewicht omhoog, terug naar 8 herhalingen
+//  - anders: zelfde gewicht, 1 herhaling meer dan vorige keer (tot 12)
+export function suggestion(exerciseId) {
+  const ex = findExercise(exerciseId);
+  const prev = previousSets(exerciseId);
+  if (!prev.length) return null;
+  const top = Math.max(...prev.map((s) => s.weight));
+  const topSets = prev.filter((s) => s.weight === top);
+  if (!ex.bw && topSets.every((s) => s.reps >= 12)) {
+    const inc = increment(ex);
+    return {
+      kind: 'up',
+      text: `+${nf(inc, 1)} kg: je haalde vorige keer 12 herhalingen. Probeer ${nf(top + inc, 2)} kg × 8.`,
+      sets: prev.map((s) => (s.weight === top ? { weight: top + inc, reps: 8 } : { weight: s.weight, reps: Math.min(12, s.reps + 1) })),
+    };
+  }
+  const max = ex.bw ? 30 : 12;
+  const sets = prev.map((s) => ({ weight: s.weight, reps: Math.min(max, s.reps + 1) }));
+  const kg = ex.bw && top === 0 ? '' : `${nf(top, 2)} kg × `;
+  return {
+    kind: 'reps',
+    text: `Doel: ${kg}${sets.filter((x) => x.weight === top).map((x) => x.reps).join(' / ')}. Eén herhaling meer per set dan vorige keer.`,
+    sets,
+  };
 }
 
 function newSetRows(exerciseId, count) {
@@ -106,8 +144,14 @@ export function renderLog() {
 
 function renderHome() {
   const hist = history();
-  const weekAgo = toISODate(new Date(Date.now() - 6 * 864e5));
-  const week = hist.filter((w) => w.date >= weekAgo);
+  // deze week (maandag t/m zondag)
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const weekDays = Array.from({ length: 7 }, (_, i) => { const d = new Date(monday); d.setDate(monday.getDate() + i); return toISODate(d); });
+  const week = hist.filter((w) => w.date >= weekDays[0]);
+  const trainedDays = new Set(week.map((w) => w.date));
+  const goal = getState().settings.weekGoal || 3;
+  const todayIso = toISODate(new Date());
   const weekTime = week.reduce((s, w) => s + (w.duration || 0), 0);
   const weekVolume = week.reduce((s, w) => s + stats(w.sets).volume, 0);
 
@@ -120,10 +164,21 @@ function renderHome() {
       <span><b>Start lege workout</b><small>Voeg zelf oefeningen toe tijdens het trainen</small></span>
     </button>
 
-    <div class="tiles">
-      <div class="tile hero"><span class="tile-value">${week.length}</span><span class="tile-label">workouts, 7 dagen</span></div>
-      <div class="tile"><span class="tile-value">${weekTime ? formatDuration(weekTime, false).replace(' min', '<small>min</small>').replace(' u ', '<small>u</small> ') : '0<small>min</small>'}</span><span class="tile-label">trainingstijd</span></div>
-      <div class="tile"><span class="tile-value">${weekVolume >= 1000 ? nf(weekVolume / 1000) + '<small>t</small>' : nf(weekVolume, 0) + '<small>kg</small>'}</span><span class="tile-label">volume</span></div>
+    <div class="card week-card">
+      <div class="wk-ring">${ring(week.length / goal, 96, 9, week.length >= goal ? 'full' : '')}<span><b>${week.length}</b>/${goal}</span></div>
+      <div class="wk-main">
+        <b>${week.length >= goal ? 'Weekdoel gehaald!' : 'Weekdoel'}</b>
+        <span>${week.length >= goal ? 'Sterk bezig. Extra trainen mag, rust is ook goed.' : `Nog ${goal - week.length} ${goal - week.length === 1 ? 'workout' : 'workouts'} deze week`}</span>
+        <div class="wk-days">${weekDays.map((iso) => {
+          const d = new Date(iso + 'T12:00');
+          return `<i class="${trainedDays.has(iso) ? 'on' : ''}${iso === todayIso ? ' now' : ''}" title="${formatDate(iso)}">${d.toLocaleDateString('nl-NL', { weekday: 'narrow' })}</i>`;
+        }).join('')}</div>
+      </div>
+    </div>
+
+    <div class="tiles two">
+      <div class="tile"><span class="tile-value">${weekTime ? formatDuration(weekTime, false).replace(' min', '<small>min</small>').replace(' u ', '<small>u</small> ') : '0<small>min</small>'}</span><span class="tile-label">trainingstijd deze week</span></div>
+      <div class="tile"><span class="tile-value">${weekVolume >= 1000 ? nf(weekVolume / 1000) + '<small>t</small>' : nf(weekVolume, 0) + '<small>kg</small>'}</span><span class="tile-label">volume deze week</span></div>
     </div>
 
     <div class="section-row"><h2>Routines</h2><button type="button" class="text-link" id="new-routine">+ Nieuwe routine</button></div>
@@ -143,6 +198,7 @@ function renderHome() {
       <div class="empty-card">${ICON.dumbbell}<div><b>Nog geen workouts</b><span>Start een lege workout of kies een routine hierboven.</span></div></div>`}
     </div>`;
 
+  animateRings(view());
   $('#start-empty').addEventListener('click', () => startWorkout());
   $('#new-routine').addEventListener('click', () => editRoutine());
   view().querySelectorAll('[data-routine]').forEach((b) => b.addEventListener('click', () => {
@@ -241,15 +297,21 @@ function renderExercises() {
   el.innerHTML = w.exercises.map((ex, ei) => {
     const info = findExercise(ex.exerciseId);
     const prev = previousSets(ex.exerciseId);
+    const sug = suggestion(ex.exerciseId);
     return `<div class="card wo-ex" data-ei="${ei}">
       <div class="wo-ex-head">
         <div><small>${esc(info.muscle)}</small><h3>${esc(info.name)}</h3></div>
-        <button type="button" class="icon" data-ex-menu="${ei}" aria-label="Opties voor ${esc(info.name)}">${ICON.dots}</button>
+        <div class="wo-ex-actions">
+          ${TIPS[ex.exerciseId] ? `<button type="button" class="icon" data-tips="${esc(ex.exerciseId)}" aria-label="Uitleg ${esc(info.name)}">${ICON.info}</button>` : ''}
+          <button type="button" class="icon" data-ex-menu="${ei}" aria-label="Opties voor ${esc(info.name)}">${ICON.dots}</button>
+        </div>
       </div>
+      ${sug ? `<p class="suggest-line ${sug.kind}">${ICON.up}<span>${esc(sug.text)}</span></p>` : `<p class="suggest-line first"><span>Eerste keer: ${esc(GENERAL_TIP.charAt(0).toLowerCase() + GENERAL_TIP.slice(1))}</span></p>`}
       ${info.bw ? '<p class="hint">Lichaamsgewicht-oefening: vul alleen extra gewicht in (meestal 0).</p>' : ''}
       <div class="set-grid set-grid-head"><span>Set</span><span>Vorige</span><span>kg</span><span>Herh.</span><span></span></div>
       <ul class="swipe-list">${ex.sets.map((s, si) => {
-        const p = prev[si] || prev.at(-1);
+        // grijze voorinvulling = de suggestie voor vandaag
+        const p = sug ? (sug.sets[si] || sug.sets.at(-1)) : null;
         return swipeRow(`${ei}:${s.uid}`, `
           <div class="set-grid${s.done ? ' done' : ''}">
             <span class="set-no">${si + 1}</span>
@@ -274,6 +336,7 @@ function renderExercises() {
   el.querySelectorAll('[data-check]').forEach((b) => b.addEventListener('click', () => toggleDone(b)));
   el.querySelectorAll('[data-add-set]').forEach((b) => b.addEventListener('click', () => addSetRow(Number(b.dataset.addSet))));
   el.querySelectorAll('[data-ex-menu]').forEach((b) => b.addEventListener('click', () => exerciseMenu(Number(b.dataset.exMenu))));
+  el.querySelectorAll('[data-tips]').forEach((b) => b.addEventListener('click', () => showTips(b.dataset.tips)));
   enableSwipe(el, (id) => {
     const [ei, setUid] = id.split(':');
     update((st) => {
@@ -318,6 +381,18 @@ function addSetRow(ei) {
   renderExercises();
   const inputs = view().querySelectorAll(`.wo-ex[data-ei="${ei}"] input[data-f="weight"]`);
   inputs[inputs.length - 1]?.closest('.swipe').classList.add('new');
+}
+
+function showTips(exerciseId) {
+  haptic();
+  const info = findExercise(exerciseId);
+  const t = TIPS[exerciseId];
+  openSheet(`
+    <p class="eyebrow">${esc(info.muscle)}</p>
+    <h2 class="sheet-title">${esc(info.name)}</h2>
+    <p class="tips-muscles"><b>Traint vooral:</b> ${esc(t.muscles)}</p>
+    <ol class="tips-list">${t.how.map((h) => `<li>${esc(h)}</li>`).join('')}</ol>
+    <p class="tips-general">${esc(GENERAL_TIP)}</p>`);
 }
 
 function exerciseMenu(ei) {
@@ -420,6 +495,7 @@ async function finishWorkout() {
   updateActiveBar();
   renderLog();
   showFinished(workout, newSets, prs, w);
+  setTimeout(confetti, 150);
 }
 
 function showFinished(workout, sets, prs, active) {
