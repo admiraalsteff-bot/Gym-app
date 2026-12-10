@@ -22,6 +22,7 @@ css/style.css         opmaak (licht + donker thema)
 js/app.js             navigatie tussen tabbladen
 js/storage.js         opslaan/laden van data
 js/exercises.js       oefeningenlijst + 1RM-berekening
+js/exercise-tips.js   techniekuitleg per oefening
 js/log.js             Training: workouts, timer, routines, geschiedenis
 js/dashboard.js       stap 2: grafieken, tabellen, heatmap
 js/nutrition.js       stap 3: voeding (zoeken, hoeveelheid kiezen, grafieken)
